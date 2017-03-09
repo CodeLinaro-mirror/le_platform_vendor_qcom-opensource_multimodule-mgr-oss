@@ -219,6 +219,7 @@ mmclient_status_t mmclient_release_nad_handle
 #define MMCLIENT_MAX_APN_LEN      (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_USERNAME_LEN (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_PASSWORD_LEN (MMCLIENT_MAX_STR_LEN)
+#define MMCLIENT_MAX_NAD_HNDL_LEN 25
 
 #define MMCLIENT_STR_V4_BUF_SIZE     (16)
 #define MMCLIENT_STR_V6_BUF_SIZE     (43)
@@ -775,9 +776,18 @@ mmclient_status_t mmclient_profile_set_initial_attach
                           BANDWIDTH MANAGEMENT DEFS
 ============================================================================*/
 
+typedef enum mmclient_bw_ind_events_e {
+  MMCLIENT_BW_INVALID_IND_EV,
+  MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV,
+  MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV,
+  MMCLIENT_BW_MAX_IND_EV
+} mmclient_bw_ind_events_t;
+
 typedef struct
 {
   uint32_t  downlink_rate;
+  uint32_t  uplink_rate;
+  uint32_t  queue_size;
   uint32_t  confidence_level;
 } mmclient_bw_ind_t;
 
@@ -786,6 +796,19 @@ typedef struct
   mmclient_nad_inst_t  inst;
   mmclient_bw_ind_t    ind;
 } mmclient_bw_ind_info_t;
+
+typedef struct
+{
+  unsigned char             nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  unsigned int              evt;
+} mmclient_bw_query_t;
+
+typedef struct
+{
+  unsigned char             nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  unsigned int              evt;
+  mmclient_bw_ind_info_t    ind_cb;
+}mmclient_bw_ind_container_t;
 
 typedef void (*mmclient_bw_ind_cb_func_t)
 (
@@ -809,7 +832,8 @@ mmclient_status_t mmclient_bandwidth_register_ind
 mmclient_status_t mmclient_bandwidth_query
 (
   mmclient_nad_hndl_t     nad_hndl,
-  mmclient_bw_ind_info_t  *bw_info
+  mmclient_bw_ind_info_t  *bw_info,
+  mmclient_bw_ind_events_t evt
 );
 
 /*============================================================================

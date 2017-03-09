@@ -1,0 +1,409 @@
+/******************************************************************************
+
+             M M C L I E N T _ B W _ H D L R . C
+
+Copyright (c) 2017, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+******************************************************************************/
+
+/*============================================================================
+                             INCLUDE FILES
+============================================================================*/
+
+#include "mmclient_dbus.h"
+#include "mmclient_util.h"
+#include "mmclient_msg.h"
+
+/*=================================================================================
+                             LOCAL DECLARATIONS
+=================================================================================*/
+
+#define MMCLIENT_DBUS_GET_CONNECTION_OBJ(conn_state, conn)                      \
+  conn_state = mmclient_get_connection_state();                                 \
+  if (!conn_state)                                                              \
+  {                                                                             \
+    MMCLIENT_LOG_ERR("%s(): failed to get connection state!\n", __func__);      \
+    goto bail;                                                                  \
+  }                                                                             \
+                                                                                \
+  conn = conn_state->conn;                                                      \
+  if (!conn)                                                                    \
+  {                                                                             \
+    MMCLIENT_LOG_ERR("%s(): invalid connection object!", __func__);             \
+    goto bail;                                                                  \
+  }                                                                             \
+                                                                                \
+  if (conn_state->connection_status != STATE_CONNECTED)                         \
+  {                                                                             \
+    MMCLIENT_LOG_ERR("%s(): DBus connection was terminated. "                   \
+                     "Please reconnect!\n", __func__);                          \
+    goto bail;                                                                  \
+  }
+
+#define MMCLIENT_MAX_BW_HANDLES 10
+
+struct mmclient_bw_info_t
+{
+  char                                 nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_bw_ind_cb_func_t            cb;
+  void                                *user_data;
+  struct mmclient_bw_info_t           *next;
+};
+
+/* Save handle information locally */
+struct mmclient_bw_info_t *bw_hndl_list;
+static int list_size;
+
+
+
+
+
+/*============================================================================
+  FUNCTION  mmclient_alloc_bw_hndl
+============================================================================*/
+  /*!
+  @brief
+    Stores information about the allocated BW callback info in a list
+
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
+static int mmclient_alloc_bw_hndl
+(
+  char                       *nad_hndl,
+  mmclient_bw_ind_cb_func_t   cb,
+  void                       *user_data
+)
+{
+  int rc = MM_FAILURE;
+  struct mmclient_bw_info_t *bw_hndl_entry = NULL;
+  if (!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid NAD handle!\n", __func__);
+    goto bail;
+  }
+
+  if (MMCLIENT_MAX_BW_HANDLES == list_size)
+  {
+    MMCLIENT_LOG_ERR("%s(): max handles reached, cannot store more information!\n", __func__);
+    goto bail;
+  }
+
+  bw_hndl_entry = (struct mmclient_bw_info_t*) malloc(sizeof(struct mmclient_bw_info_t));
+  if (!bw_hndl_entry)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to allocate memory for LQE handle information!\n", __func__);
+    goto bail;
+  }
+
+  snprintf(bw_hndl_entry->nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN, "%s", nad_hndl);
+  bw_hndl_entry->cb        = cb;
+  bw_hndl_entry->user_data = user_data;
+
+  /* Insert into list */
+  bw_hndl_entry->next = bw_hndl_list;
+  bw_hndl_list = bw_hndl_entry;
+
+  list_size++;
+  MMCLIENT_LOG_LOW("%s(): successfully added BW handle for NAD [%s] to list\n", __func__, nad_hndl);
+
+  rc = MM_SUCCESS;
+
+  bail:
+    return rc;
+}
+
+/*============================================================================
+   FUNCTION  mmclient_lookup_bw_hndl
+  ============================================================================*/
+  /*!
+  @brief
+    Helper function to lookup BW call information for the provided NAD handle
+
+  @return Valid handle information if it exists, NULL otherwise
+
+  @arg nad_hndl - NAD handle
+  */
+  /*==========================================================================*/
+static struct mmclient_bw_info_t* mmclient_lookup_bw_hndl
+(
+  char *nad_hndl
+)
+{
+  int found = 0;
+  struct mmclient_bw_info_t *bw_hndl_entry = NULL;
+
+  if (!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid NAD handle!\n", __func__);
+    goto bail;
+  }
+
+  bw_hndl_entry = bw_hndl_list;
+
+  while (bw_hndl_entry != NULL)
+  {
+    if (!strcmp(bw_hndl_entry->nad_hndl, (char *)nad_hndl))
+    {
+      found = 1;
+      break;
+    }
+     bw_hndl_entry = bw_hndl_entry->next;
+  }
+
+  if (!found)
+  {
+    MMCLIENT_LOG_ERR("%s(): unable to lookup NAD handle [%s]!\n", __func__, nad_hndl);
+  }
+
+  bail:
+    return bw_hndl_entry;
+}
+
+
+/*============================================================================
+                           GLOBAL DEFINITIONS
+============================================================================*/
+
+mmclient_status_t mmclient_bandwidth_ind_hdlr
+(
+  mmclient_bw_ind_container_t *cb_params
+)
+{
+  int result = MMCLIENT_FAILURE;
+  char *nad_hndl = NULL;
+  struct mmclient_bw_info_t *bw_list_entry = NULL;
+
+  if(!cb_params)
+  {
+    MMCLIENT_LOG_ERR("%s(): client did not pass cb_info for NAD!\n", __func__);
+    goto bail;
+  }
+
+  if(cb_params->evt != MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV && cb_params->evt != MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV)
+  {
+    MMCLIENT_LOG_ERR("%s(): Received invalid event [%d] !\n", __func__, cb_params->evt);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_MED("%s(): callabck invoked for NAD [%s] evt [%d]!\n", __func__, (char *)cb_params->nad_hndl, cb_params->evt);
+
+  bw_list_entry = mmclient_lookup_bw_hndl((char *) cb_params->nad_hndl);
+  if(!bw_list_entry)
+  {
+    MMCLIENT_LOG_ERR("%s(): Received event on Invalid handle [%s] !\n", __func__, (char *)cb_params->nad_hndl);
+    goto bail;
+  }
+
+  /* Invoke callback registered with the associated NAD handle */
+  bw_list_entry->cb(&(cb_params->ind_cb), bw_list_entry->user_data);
+
+  result = MMCLIENT_SUCCESS;
+
+  bail:
+    return result;
+}
+
+
+mmclient_status_t mmclient_bandwidth_register_ind
+(
+  mmclient_nad_hndl_t     nad_hndl,
+  mmclient_bw_cb_info_t  *bw_cb
+)
+{
+  int i,ret = MMCLIENT_FAILURE;
+  int reti = MM_FAILURE;
+  int rc = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  if(!bw_cb)
+  {
+    MMCLIENT_LOG_ERR("%s(): client did not pass cb_info for NAD!\n", __func__);
+    goto bail;
+  }
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get empty message */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_BANDWIDTH_IND_REG_REQ, NULL);
+  if (!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Fill header information */
+  msg_hdr = mmclient_get_msg_hdr();
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
+
+  msg_hdr->srvc_id = SRVC_ID_BW_REG;
+  msg_hdr->msg_id = MSG_ID_BANDWIDTH_IND_REG_REQ;
+
+  MMCLIENT_LOG_MED("%s(): Registering for BW indication for NAD handle %s!\n", __func__, (char *)nad_hndl);
+
+  rc = mmclient_dbus_send_msg_sync(conn,
+                                   message,
+                                   msg_hdr,
+                                   (void*)nad_hndl,
+                                   (void*)&reti);
+
+  if(rc != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    goto bail;
+  }
+
+  if(reti != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): BW ind registration failed for Nad handle %s!\n", __func__, (char *)nad_hndl);
+    goto bail;
+  }
+  else
+  {
+    MMCLIENT_LOG_MED("%s(): BW ind registration succeeded for Nad handle %s!\n", __func__, (char *)nad_hndl);
+  }
+
+  rc = mmclient_alloc_bw_hndl((char *)nad_hndl, bw_cb->cb, bw_cb->user_data);
+  if(rc != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): List allocation failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    goto bail;
+  }
+
+  ret = MMCLIENT_SUCCESS;
+
+  bail:
+    if(msg_hdr)
+    {
+      free(msg_hdr);
+    }
+    return ret;
+}
+
+mmclient_status_t mmclient_bandwidth_query
+(
+  mmclient_nad_hndl_t      nad_hndl,
+  mmclient_bw_ind_info_t  *bw_info,
+  mmclient_bw_ind_events_t evt
+)
+{
+  int i,ret = MMCLIENT_FAILURE;
+  int reti = MM_FAILURE;
+  int rc = MM_FAILURE;
+  int bytes = 0;
+  mmclient_dbus_state_t       *dbus_client_state = NULL;
+  mmclient_msg_hdr_t          *msg_hdr = NULL;
+  DBusMessage                 *message = NULL;
+  DBusConnection              *conn = NULL;
+  mmclient_bw_query_t          bw_query;
+  mmclient_bw_ind_container_t  bw_resp;
+
+  if(!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): client did not pass cb_info for NAD!\n", __func__);
+    goto bail;
+  }
+
+  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV)
+  {
+    MMCLIENT_LOG_ERR("%s(): client did not pass valid event %d!\n", __func__, evt);
+    goto bail;
+  }
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get empty message */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_BANDWIDTH_QUERY_REQ, NULL);
+  if (!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Fill header information */
+  msg_hdr = mmclient_get_msg_hdr();
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
+
+  msg_hdr->srvc_id = SRVC_ID_BW_REG;
+  msg_hdr->msg_id = MSG_ID_BANDWIDTH_QUERY_REQ;
+
+  MMCLIENT_LOG_MED("%s(): Querying for BW evts for NAD handle %s!\n", __func__, (char *)nad_hndl);
+
+  bytes = snprintf((char *)bw_query.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  bw_query.evt = evt;
+
+  rc = mmclient_dbus_send_msg_sync(conn,
+                                   message,
+                                   msg_hdr,
+                                   (void*)&bw_query,
+                                   (void*)&bw_resp);
+
+  if(rc != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    goto bail;
+  }
+
+   MMCLIENT_LOG_MED("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
+  *bw_info = (mmclient_bw_ind_info_t)bw_resp.ind_cb;
+
+  ret = MMCLIENT_SUCCESS;
+
+  bail:
+    if(msg_hdr)
+    {
+      free(msg_hdr);
+    }
+    return ret;
+
+}
+
+

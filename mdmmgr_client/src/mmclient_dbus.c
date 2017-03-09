@@ -124,6 +124,12 @@ extern mmclient_status_t mmclient_nw_reg_properties_hdlr
   mmclient_nw_reg_properties_t nw_reg_properties
 );
 
+extern mmclient_status_t mmclient_bandwidth_ind_hdlr
+(
+  mmclient_bw_ind_container_t *cb
+);
+
+
 pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 #define MMCLIENT_DBUS_LOCK()                                     \
@@ -200,6 +206,14 @@ static int mmclient_dbus_register_signals(DBusError *error)
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
            SIGNAL_NW_REG_PROPERTIES_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_BW_IND);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
@@ -558,6 +572,67 @@ bail:
 }
 
 /*============================================================================
+  FUNCTION: mmclient_handle_bw_reg_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process BW signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_bw_reg_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int result = MM_FAILURE;
+  mmclient_bw_ind_container_t client_cb;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+
+  switch (hdr->msg_id)
+  {
+    case MSG_ID_BANDWIDTH_THROUGHPUT_IND:
+    {
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &client_cb, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+    }
+
+      break;
+
+    default:
+      MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+      goto bail;
+  }
+
+  if (MMCLIENT_SUCCESS != mmclient_bandwidth_ind_hdlr(&client_cb))
+  {
+    MMCLIENT_LOG_ERR("%s(): callback invocation failed!\n", __func__);
+    goto bail;
+  }
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+
+
+}
+
+
+/*============================================================================
   FUNCTION: mmclient_dbus_msg_filter
 ============================================================================*/
 /*!
@@ -682,6 +757,19 @@ static DBusHandlerResult mmclient_dbus_msg_filter
       }
 
       break; /* SRVC_ID_NW_REG */
+
+    case SRVC_ID_BW_REG:
+      { 
+          if (MM_SUCCESS != mmclient_handle_bw_reg_indications(conn, message,
+                                                               signal_hdr, &signal_iter, &err))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to pass BW signal!\n", __func__);
+            break;
+          }
+
+      }
+
+      break; /* case SRVC_ID_BW_REG */
 
     }
 

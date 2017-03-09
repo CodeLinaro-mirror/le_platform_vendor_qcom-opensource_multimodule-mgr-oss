@@ -91,6 +91,9 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_SIM_PROPERTIES_IND,            SIGNAL_SIM_PROPERTIES_IND },
   { MSG_ID_ATTACH_GET_STATUS_REQ,         METHOD_ATTACH_GET_STATUS },
   { MSG_ID_ATTACH_SET_ATTACH_REQ,         METHOD_ATTACH_SET_ATTACH },
+  { MSG_ID_BANDWIDTH_IND_REG_REQ,         METHOD_BW_IND_REG},
+  { MSG_ID_BANDWIDTH_QUERY_REQ,           METHOD_BW_QUERY},
+  { MSG_ID_BANDWIDTH_THROUGHPUT_IND,      SIGNAL_BW_IND},
   { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT }
 };
 
@@ -3377,6 +3380,206 @@ bail:
     return rc;
 }
 
+/*============================================================================
+  FUNCTION: mmclient_process_bandwidth_srvc_msgs
+============================================================================*/
+/*!
+@brief
+  Helper function to process bandwitdth related messages
+*/
+/*==========================================================================*/
+static int mmclient_process_bandwidth_srvc_msgs
+(
+  mmclient_msg_id_t     msg_id,
+  mmclient_enc_type_t   enc_type,
+  DBusMessageIter       *args,
+  void                  *data
+)
+{
+  int rc = MM_FAILURE;
+  unsigned char  *nad_hndl = NULL;
+  uint16_t bw_resp = MM_FAILURE;
+  mmclient_bw_ind_container_t  bw_ind_cb_params;
+  mmclient_bw_query_t          bw_query;
+
+  unsigned char buffer[sizeof(mmclient_bw_ind_container_t)];
+
+  if (MSG_ID_INVALID == msg_id || !args || !data)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
+    goto bail;
+  }
+
+  switch(msg_id)
+  {
+    case MSG_ID_BANDWIDTH_IND_REG_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        nad_hndl = (unsigned char*) data;
+        MMCLIENT_LOG_MED("%s(): Requesting BW ind reg for NAD handle: %s\n", __func__, nad_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_BW_REG, msg_id);
+          goto bail;
+        }
+
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &nad_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        strncpy((char *) data, (char *)nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
+        MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (unsigned char*) data);
+      }
+    }
+
+      break; /* case MSG_ID_BANDWIDTH_IND_REG_REQ */
+
+    case MSG_ID_BANDWIDTH_IND_REG_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        bw_resp = *((uint16_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending BW ind reg response : %s\n", __func__,
+                                                               (bw_resp == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &bw_resp))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_BW_REG, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_UINT16 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &bw_resp);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): BW ind reg response: %d\n", __func__, bw_resp);
+        *( (int*) data ) = bw_resp;
+      }
+
+    }
+
+      break; /* case MSG_ID_BANDWIDTH_IND_REG_RESP */
+
+    case MSG_ID_BANDWIDTH_QUERY_RESP:
+    case MSG_ID_BANDWIDTH_THROUGHPUT_IND:
+      {
+        if(TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data = NULL;
+          bw_ind_cb_params = *((mmclient_bw_ind_container_t*) data);
+          memcpy(buffer, &bw_ind_cb_params, sizeof(mmclient_bw_ind_container_t));
+          msg_data = buffer;
+
+          if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                  msg_data,
+                                                                  sizeof(mmclient_bw_ind_container_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* TYPE_ENCODE */
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload = NULL;
+          if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                  &msg_payload,
+                                                                  sizeof(mmclient_bw_ind_container_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          bw_ind_cb_params = *((mmclient_bw_ind_container_t *)msg_payload);
+
+          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
+                                                                       bw_ind_cb_params.nad_hndl,
+                                                                       bw_ind_cb_params.evt);
+          /* Copy the content locally */
+          *((mmclient_bw_ind_container_t*)data) = bw_ind_cb_params;
+
+        } /* TYPE_DECODE */
+      }
+      break; /*case MSG_ID_BANDWIDTH_QUERY_RESP || case MSG_ID_BANDWIDTH_THROUGHPUT_IND */
+
+    case MSG_ID_BANDWIDTH_QUERY_REQ:
+    {
+        if(TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data = NULL;
+          bw_query = *((mmclient_bw_query_t*) data);
+          memcpy(buffer, &bw_query, sizeof(mmclient_bw_query_t));
+          msg_data = buffer;
+
+          if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                  msg_data,
+                                                                  sizeof(mmclient_bw_query_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* TYPE_ENCODE */
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload = NULL;
+          if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                  &msg_payload,
+                                                                  sizeof(mmclient_bw_query_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          bw_query = *((mmclient_bw_query_t *)msg_payload);
+
+          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
+                                                                       bw_query.nad_hndl,
+                                                                       bw_query.evt);
+          /* Copy the content locally */
+          *((mmclient_bw_query_t*)data) = bw_query;
+
+        } /* TYPE_DECODE */
+
+    }
+
+      break; /* case MSG_ID_BANDWIDTH_QUERY_REQ */
+
+    default:
+      MMCLIENT_LOG_ERR("%s(): Unrecognized msg id %d!", __func__, msg_id);
+      goto bail;
+      break;
+
+  }
+
+  rc = MM_SUCCESS;
+
+  bail:
+    return rc;
+}
+
+
 
 /*============================================================================
                            GLOBAL DEFINITIONS
@@ -3754,6 +3957,14 @@ int mmclient_dbus_encode_msg
   case SRVC_ID_DATA_SYSTEM:
     break;
 
+  case SRVC_ID_BW_REG:
+    rc = mmclient_process_bandwidth_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode BW message ID [%d]\n", __func__, msg_id);
+    }
+    break;
+
   case SRVC_ID_MDMMGR:
     /* There is no message as of now which requires encoding and decoding for
        modem manager service */
@@ -3858,6 +4069,14 @@ int mmclient_dbus_decode_msg
     break;
 
   case SRVC_ID_DATA_SYSTEM:
+    break;
+
+  case SRVC_ID_BW_REG:
+    rc = mmclient_process_bandwidth_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to decode BW message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_MDMMGR:

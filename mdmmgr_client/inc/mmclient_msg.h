@@ -148,6 +148,13 @@ typedef enum
   MSG_ID_ATTACH_SET_ATTACH_REQ,
   MSG_ID_ATTACH_SET_ATTACH_RESP,
 
+  /*Bandwitdth APIS*/
+  MSG_ID_BANDWIDTH_IND_REG_REQ,
+  MSG_ID_BANDWIDTH_IND_REG_RESP,
+  MSG_ID_BANDWIDTH_THROUGHPUT_IND,
+  MSG_ID_BANDWIDTH_QUERY_REQ,
+  MSG_ID_BANDWIDTH_QUERY_RESP,
+
   MSG_ID_MDMMGR_CLIENT_DISCONNECT,
 
   MSG_ID_MAX_FORCE_32_BIT = 0x7FFFFFFF
@@ -199,6 +206,10 @@ typedef enum
 #define METHOD_ATTACH_GET_STATUS                "mmclient_attach_get_status"
 #define METHOD_ATTACH_SET_ATTACH                "mmclient_attach_set_attach"
 
+#define METHOD_BW_IND_REG                       "mmclient_bandwitdth_register"
+#define METHOD_BW_QUERY                         "mmclient_bandwidth_query"
+#define SIGNAL_BW_IND                           "mmclient_bandwidth_ind"
+
 #define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
 
 #define MMCLIENT_INVALID_CLIENT_ID  (UINT16_MAX - 1)
@@ -216,6 +227,7 @@ typedef enum
   SRVC_ID_DEVICE,
   SRVC_ID_DATA_SYSTEM,
   SRVC_ID_MDMMGR,
+  SRVC_ID_BW_REG,
   SRVC_ID_MAX
 } mmclient_srvc_id_t;
 
