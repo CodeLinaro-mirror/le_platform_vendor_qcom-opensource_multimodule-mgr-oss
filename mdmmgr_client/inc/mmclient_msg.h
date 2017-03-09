@@ -50,6 +50,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #define MMCLIENT_MAX_NAD_HNDL_LEN 25
 #define MMCLIENT_INVALID_NAD_HNDL "nad_invalid"
+#define MMCLIENT_MAX_DATA_HNDL_LEN  25
+#define MMCLIENT_INVALID_IP_ADDR "ipaddr_invalid"
+#define MMCLIENT_INVALID_PROFILE ((unsigned int)0xFFFFFFFF)
 
 typedef enum
 {
@@ -78,8 +81,23 @@ typedef enum
   MSG_ID_DATA_GET_CALL_INFO_RESP,
   MSG_ID_DATA_RELEASE_SRVC_HNDL_REQ,
   MSG_ID_DATA_RELEASE_SRVC_HNDL_RESP,
+  MSG_ID_DATA_GET_CALL_END_REASON_REQ,
+  MSG_ID_DATA_GET_CALL_END_REASON_RESP,
   MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ,
   MSG_ID_DATA_GET_CURR_BEARER_TECH_RESP,
+  MSG_ID_DATA_CALL_INFO_IND,
+
+  /* Profile management messages*/
+  MSG_ID_PROFILE_QUERY_REQ,
+  MSG_ID_PROFILE_QUERY_RESP,
+  MSG_ID_PROFILE_CREATE_REQ,
+  MSG_ID_PROFILE_CREATE_RESP,
+  MSG_ID_PROFILE_DELETE_REQ,
+  MSG_ID_PROFILE_DELETE_RESP,
+  MSG_ID_PROFILE_MODIFY_REQ,
+  MSG_ID_PROFILE_MODIFY_RESP,
+  MSG_ID_PROFILE_SET_INITIAL_ATTACH_REQ,
+  MSG_ID_PROFILE_SET_INITIAL_ATTACH_RESP,
 
   MSG_ID_MDMMGR_CLIENT_DISCONNECT,
 
@@ -98,7 +116,14 @@ typedef enum
 #define METHOD_DATA_STOP_CALL                   "mmclient_data_stop_call"
 #define METHOD_DATA_GET_CALL_INFO               "mmclient_data_get_call_info"
 #define METHOD_DATA_RELEASE_SRVC_HNDL           "mmclient_data_release_srvc_hndl"
+#define METHOD_DATA_GET_CALL_END_REASON         "mmclient_data_get_call_end_reason"
 #define METHOD_DATA_GET_CURR_BEARER_TECH        "mmclient_data_get_current_data_bearer_tech"
+#define SIGNAL_DATA_CALL_INFO_IND               "mmclient_data_call_info_ind"
+
+#define METHOD_PROFILE_QUERY                    "mmclient_profile_query"
+#define METHOD_PROFILE_CREATE                   "mmclient_profile_create"
+#define METHOD_PROFILE_DELETE                   "mmclient_profile_delete"
+#define METHOD_PROFILE_MODIFY                   "mmclient_profile_modify"
 
 #define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
 
@@ -154,6 +179,45 @@ typedef struct
   char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
   mmclient_sys_ind_info_t cb_info;
 } nad_cb_info_t;
+
+typedef struct
+{
+  mmclient_data_call_evt_t          call_evt;
+  unsigned char                    *data_hndl;
+}mmclient_netmgr_cb_cmd_t;
+
+/*Data call params send stuct*/
+typedef struct
+{
+  unsigned char            data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
+  mmclient_call_params_t   call_params;
+}mmclient_data_call_param_info_t;
+
+/*Data call params pointer stuct*/
+typedef struct
+{
+  unsigned char        *data_hndl;
+  mmclient_ip_family_t  ip_family;
+  mmclient_tech_pref_t  tech_pref;
+  mmclient_auth_pref_t  auth_pref;
+  unsigned char        *apn_name;
+  unsigned char        *user_name;
+  unsigned char        *password;
+}mmclient_data_call_param_info_ptr_t;
+
+/*Data call params cb struct*/
+typedef struct
+{
+  mmclient_data_call_evt_t   evt;
+  unsigned char              data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
+}mmclient_call_info_param_info_t;
+
+typedef struct
+{
+  unsigned char            *nad_hndl;
+  mmclient_profile_id_t     prof_num;
+}mmclient_profile_delete_info_t;
+
 
 /*============================================================================
                          GLOBAL DECLARATIONS

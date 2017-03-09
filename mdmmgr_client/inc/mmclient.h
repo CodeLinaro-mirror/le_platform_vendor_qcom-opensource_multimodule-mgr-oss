@@ -213,11 +213,15 @@ mmclient_status_t mmclient_release_nad_handle
 ============================================================================*/
 
 #define MMCLIENT_MAX_ADDR_INFO    (10)
+#define MMCLIENT_MAX_IFACE_NAME_LEN (12)
 #define MMCLIENT_IPV6_ADDR_SIZE   (16)
 #define MMCLIENT_MAX_STR_LEN      (512)
 #define MMCLIENT_MAX_APN_LEN      (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_USERNAME_LEN (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_PASSWORD_LEN (MMCLIENT_MAX_STR_LEN)
+
+#define MMCLIENT_STR_V4_BUF_SIZE     (16)
+#define MMCLIENT_STR_V6_BUF_SIZE     (43)
 
 typedef mmclient_hndl_t mmclient_data_hndl_t;
 typedef uint32_t mmclient_ce_code_t;
@@ -299,9 +303,9 @@ typedef struct
   mmclient_ip_family_t ip_family;
   mmclient_tech_pref_t tech_pref;
   mmclient_auth_pref_t auth_pref;
-  char                 apn_name[MMCLIENT_MAX_APN_LEN];
-  char                 user_name[MMCLIENT_MAX_USERNAME_LEN];
-  char                 password[MMCLIENT_MAX_PASSWORD_LEN];
+  unsigned char                 apn_name[MMCLIENT_MAX_APN_LEN];
+  unsigned char                 user_name[MMCLIENT_MAX_USERNAME_LEN];
+  unsigned char                 password[MMCLIENT_MAX_PASSWORD_LEN];
 } mmclient_call_params_t;
 
 typedef struct
@@ -326,7 +330,62 @@ typedef struct
 
 typedef struct
 {
-  char*                 iface_name;
+  unsigned char      iface[MMCLIENT_MAX_IFACE_NAME_LEN+1];
+  uint32_t           num_addrs;
+  uint32_t           valid_v4;
+  uint32_t           valid_v6;
+
+  /*V4*/
+  uint32_t           ip_type_v4;
+  unsigned char      iface_addr_v4[MMCLIENT_STR_V4_BUF_SIZE];
+  uint32_t           iface_mask_v4;
+  unsigned char      gtwy_addr_v4[MMCLIENT_STR_V4_BUF_SIZE];
+  uint32_t           gtwy_mask_v4;
+  unsigned char      dnsp_addr_v4[MMCLIENT_STR_V4_BUF_SIZE];
+  unsigned char      dnss_addr_v4[MMCLIENT_STR_V4_BUF_SIZE];
+
+  /*V6*/
+  uint32_t           ip_type_v6;
+  unsigned char      iface_addr_v6[MMCLIENT_STR_V6_BUF_SIZE];
+  uint32_t           iface_mask_v6;
+  unsigned char      gtwy_addr_v6[MMCLIENT_STR_V6_BUF_SIZE];
+  uint32_t           gtwy_mask_v6;
+  unsigned char      dnsp_addr_v6[MMCLIENT_STR_V6_BUF_SIZE];
+  unsigned char      dnss_addr_v6[MMCLIENT_STR_V6_BUF_SIZE];
+
+} mmclient_call_info_formatter_t;
+
+typedef struct
+{
+  unsigned char      *iface;
+  uint32_t           num_addrs;
+  uint32_t           valid_v4;
+  uint32_t           valid_v6;
+
+  /*V4*/
+  uint32_t           ip_type_v4;
+  unsigned char      *iface_addr_v4;
+  uint32_t           iface_mask_v4;
+  unsigned char      *gtwy_addr_v4;
+  uint32_t           gtwy_mask_v4;
+  unsigned char      *dnsp_addr_v4;
+  unsigned char      *dnss_addr_v4;
+
+  /*V6*/
+  uint32_t           ip_type_v6;
+  unsigned char      *iface_addr_v6;
+  uint32_t           iface_mask_v6;
+  unsigned char      *gtwy_addr_v6;
+  uint32_t           gtwy_mask_v6;
+  unsigned char      *dnsp_addr_v6;
+  unsigned char      *dnss_addr_v6;
+
+} mmclient_call_info_formatter_ptr_t;
+
+
+typedef struct
+{
+  unsigned char         iface[MMCLIENT_MAX_IFACE_NAME_LEN+1];
   uint32_t              num_addrs;
   mmclient_addr_info_t  addrs[MMCLIENT_MAX_ADDR_INFO];
 } mmclient_call_info_t;
@@ -558,9 +617,9 @@ typedef struct
   mmclient_ip_family_t  ip_family;
   mmclient_tech_pref_t  tech_pref;
   mmclient_auth_pref_t  auth_pref;
-  char                  apn_name[MMCLIENT_MAX_APN_LEN];
-  char                  user_name[MMCLIENT_MAX_USERNAME_LEN];
-  char                  password[MMCLIENT_MAX_PASSWORD_LEN];
+  unsigned char         apn_name[MMCLIENT_MAX_APN_LEN];
+  unsigned char         user_name[MMCLIENT_MAX_USERNAME_LEN];
+  unsigned char         password[MMCLIENT_MAX_PASSWORD_LEN];
 } mmclient_profile_params_t;
 
 typedef uint32_t mmclient_profile_id_t;

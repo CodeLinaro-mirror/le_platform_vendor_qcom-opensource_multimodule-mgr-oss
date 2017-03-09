@@ -63,10 +63,43 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_DATA_STOP_CALL_REQ,            METHOD_DATA_STOP_CALL },
   { MSG_ID_DATA_RELEASE_SRVC_HNDL_REQ,    METHOD_DATA_RELEASE_SRVC_HNDL },
   { MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ, METHOD_DATA_GET_CURR_BEARER_TECH },
+  { MSG_ID_DATA_GET_CALL_INFO_REQ,        METHOD_DATA_GET_CALL_INFO },
+  { MSG_ID_DATA_GET_CALL_END_REASON_REQ,  METHOD_DATA_GET_CALL_END_REASON },
+  { MSG_ID_DATA_CALL_INFO_IND,            SIGNAL_DATA_CALL_INFO_IND},
+  { MSG_ID_PROFILE_QUERY_REQ,             METHOD_PROFILE_QUERY},
+  { MSG_ID_PROFILE_CREATE_REQ,            METHOD_PROFILE_CREATE},
+  { MSG_ID_PROFILE_DELETE_REQ,            METHOD_PROFILE_DELETE},
+  { MSG_ID_PROFILE_MODIFY_REQ,            METHOD_PROFILE_MODIFY},
   { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT }
 };
 
 #define MAX_MSGS (sizeof(mmclient_msg_tbl) / sizeof(mmclient_msg_tbl[0]))
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_struct_parse
+============================================================================*/
+/*!
+@brief
+  Check whether passed dbus_type is matching to the one encoded
+*/
+/*==========================================================================*/
+static int mmclient_dbus_struct_parse(int dbus_type, DBusMessageIter **iter, void *ptr)
+{
+   if(dbus_type == dbus_message_iter_get_arg_type(*iter))
+   {
+     dbus_message_iter_get_basic(*iter, ptr);
+     dbus_message_iter_next(*iter);
+     MMCLIENT_LOG_MED("%s() Parsed dbus type %d \n",__func__, dbus_type);
+   }
+   else
+   {
+      MMCLIENT_LOG_ERR("%s() Expected %d and Received %d type did not match \n",__func__, dbus_type,
+                                                                            dbus_message_iter_get_arg_type(*iter));
+      return MMCLIENT_FAILURE;
+   }
+
+   return MMCLIENT_SUCCESS;
+}
 
 /*============================================================================
   FUNCTION: mmclient_lookup_method_name
@@ -607,7 +640,29 @@ static int mmclient_process_data_srvc_msgs
   void                  *data
 )
 {
-  int rc = MM_FAILURE;
+  int rc = MM_FAILURE, j;
+  uint32_t i;
+  unsigned char  *nad_hndl = NULL;
+  unsigned char   *data_hndl = NULL;
+  uint16_t start_data_resp = MM_FAILURE;
+  uint16_t stop_data_resp  = MM_FAILURE;
+  mmclient_data_call_param_info_ptr_t  data_call_params;
+  mmclient_data_call_param_info_t      call_params_str;
+  mmclient_call_info_formatter_ptr_t   data_info;
+  mmclient_call_info_formatter_t       data_info_params;
+  mmclient_netmgr_cb_cmd_t             data_cb;
+  mmclient_call_info_param_info_t      data_cb_struct;
+  mmclient_call_end_reason_t           ce;
+  DBusMessageIter iter_struct;
+  DBusMessageIter *iter_struct_ptr = NULL;
+
+  memset(&data_call_params, 0, sizeof(data_call_params));
+  memset(&call_params_str, 0, sizeof(call_params_str));
+  memset(&data_info, 0, sizeof(data_info));
+  memset(&data_info_params, 0, sizeof(data_info_params));
+  memset(&data_cb, 0, sizeof(data_cb));
+  memset(&data_cb_struct, 0, sizeof(data_cb_struct));
+  memset(&ce, 0, sizeof(ce));
 
   if (MSG_ID_INVALID == msg_id || !args || !data)
   {
@@ -619,13 +674,69 @@ static int mmclient_process_data_srvc_msgs
   {
   case MSG_ID_DATA_GET_SRVC_HNDL_REQ:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        nad_hndl = (unsigned char*) data;
+        MMCLIENT_LOG_MED("%s(): Requesting Data hndl for NAD handle: %s\n", __func__, nad_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
 
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &nad_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        strncpy((char *) data, (char *)nad_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+        MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (unsigned char*) data);
+      }
     }
 
     break; /* case MSG_ID_DATA_GET_SRVC_HNDL_REQ */
 
   case MSG_ID_DATA_GET_SRVC_HNDL_RESP:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*) data;
+        MMCLIENT_LOG_MED("%s(): Sending Data hndl for NAD handle: %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+        MMCLIENT_LOG_MED("%s(): Data handle returned from server: %s\n", __func__, (unsigned char*)data_hndl);
+      }
 
     }
 
@@ -633,6 +744,138 @@ static int mmclient_process_data_srvc_msgs
 
   case MSG_ID_DATA_START_CALL_REQ:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_call_params = *((mmclient_data_call_param_info_ptr_t*) data);
+
+        /* open the struct for appending*/
+        if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*Data Handle*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_call_params.data_hndl)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Data handle for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IP family*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_call_params.ip_family)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Ip family for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+         /*Tech pref*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_call_params.tech_pref)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode tech pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*auth pref*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_call_params.auth_pref)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode auth pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*apn name*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_call_params.apn_name)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode apn name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*user name*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_call_params.user_name)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode user name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*password*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_call_params.password)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode password for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /* close the struct container*/
+        dbus_message_iter_close_container(args, &iter_struct);
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+         if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+         {
+           dbus_message_iter_recurse(args, &iter_struct);
+
+           iter_struct_ptr = &iter_struct;
+
+           if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_call_params.data_hndl)))
+           {
+             if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_call_params.ip_family)))
+             {
+               if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_call_params.tech_pref)))
+               {
+                 if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_call_params.auth_pref)))
+                 {
+                   if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_call_params.apn_name)))
+                   {
+                     if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_call_params.user_name)))
+                     {
+                       if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_call_params.password)))
+                       {
+                         /* There should be no more data after this in the iterator */
+                         if (dbus_message_iter_has_next(iter_struct_ptr))
+                         {
+                            MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                            goto bail;
+                         }
+                       }
+                     }
+                   }
+                 }
+               }
+             }
+           }
+         }
+         else
+         {
+           MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+           goto bail;
+         }
+
+         strncpy((char *)call_params_str.data_hndl, (char *)data_call_params.data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+         call_params_str.call_params.ip_family = (data_call_params.ip_family);
+         call_params_str.call_params.tech_pref = (data_call_params.tech_pref);
+         call_params_str.call_params.auth_pref = (data_call_params.auth_pref);
+         strncpy((char *)call_params_str.call_params.apn_name, (char *)data_call_params.apn_name, MMCLIENT_MAX_APN_LEN);
+         strncpy((char *)call_params_str.call_params.user_name, (char *)data_call_params.user_name, MMCLIENT_MAX_USERNAME_LEN);
+         strncpy((char *)call_params_str.call_params.password, (char *)data_call_params.password, MMCLIENT_MAX_PASSWORD_LEN);
+
+         MMCLIENT_LOG_ERR("%s(): DECODED DATA HANDLE %s ! \n", __func__, call_params_str.data_hndl);
+         MMCLIENT_LOG_ERR("%s(): DECODED IP family   %d ! \n", __func__, call_params_str.call_params.ip_family);
+         MMCLIENT_LOG_ERR("%s(): DECODED tech pref   %d ! \n", __func__, call_params_str.call_params.tech_pref);
+         MMCLIENT_LOG_ERR("%s(): DECODED auth pred   %d ! \n", __func__, call_params_str.call_params.auth_pref);
+         MMCLIENT_LOG_ERR("%s(): DECODED APN name    %s ! \n", __func__, call_params_str.call_params.apn_name);
+         MMCLIENT_LOG_ERR("%s(): DECODED user name   %s ! \n", __func__, call_params_str.call_params.user_name);
+         MMCLIENT_LOG_ERR("%s(): DECODED password    %s ! \n", __func__, call_params_str.call_params.password);
+
+         /* Copy the content locally */
+         *((mmclient_data_call_param_info_t*)data) = call_params_str;
+      }
 
     }
 
@@ -640,6 +883,35 @@ static int mmclient_process_data_srvc_msgs
 
   case MSG_ID_DATA_START_CALL_RESP:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        start_data_resp = *((uint16_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending Start Data response : %s\n", __func__,
+                                                               (start_data_resp == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &start_data_resp))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_UINT16 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &start_data_resp);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Start data call response: %d\n", __func__, start_data_resp);
+        *( (int*) data ) = start_data_resp;
+      }
 
     }
 
@@ -647,6 +919,34 @@ static int mmclient_process_data_srvc_msgs
 
   case MSG_ID_DATA_STOP_CALL_REQ:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*)data;
+        MMCLIENT_LOG_MED("%s(): Stopping Data call on Data hndl %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Data handle to stop data call on: %s\n", __func__, data_hndl);
+        strncpy((( char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+      }
 
     }
 
@@ -654,6 +954,35 @@ static int mmclient_process_data_srvc_msgs
 
   case MSG_ID_DATA_STOP_CALL_RESP:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        stop_data_resp = *((uint16_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending Stop data call response handle: %s\n", __func__,
+                                                                          (stop_data_resp == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &stop_data_resp))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_UINT16 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &stop_data_resp);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Stop data call response: %d\n", __func__, stop_data_resp);
+        *( (int*) data ) = stop_data_resp;
+      }
 
     }
 
@@ -661,6 +990,34 @@ static int mmclient_process_data_srvc_msgs
 
   case MSG_ID_DATA_RELEASE_SRVC_HNDL_REQ:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*)data;
+        MMCLIENT_LOG_MED("%s(): Releasing Data hndl %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Data handle to be released from server: %s\n", __func__, data_hndl);
+        strncpy((( char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+      }
 
     }
 
@@ -672,6 +1029,513 @@ static int mmclient_process_data_srvc_msgs
     }
 
     break; /* case MSG_ID_DATA_RELEASE_SRVC_HNDL_RESP */
+
+  case MSG_ID_DATA_GET_CALL_END_REASON_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*)data;
+        MMCLIENT_LOG_MED("%s(): Getting call end reason on Data hndl %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Data handle to query call end reason on: %s\n", __func__, data_hndl);
+        strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+      }
+
+    }
+
+    break; /* case MSG_ID_DATA_GET_CALL_END_REASON_REQ */
+
+  case MSG_ID_DATA_GET_CALL_END_REASON_RESP:
+  {
+     if(TYPE_ENCODE == enc_type)
+     {
+        ce = *((mmclient_call_end_reason_t*) data);
+
+        /* open the struct for appending*/
+        if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IP family*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(ce.ip_family)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Ip family for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 type*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(ce.ip4.type)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Ip family for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+         /*IPv4 code*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(ce.ip4.code)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode tech pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 type*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(ce.ip6.type)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode auth pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 code*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(ce.ip6.code)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode apn name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /* close the struct container*/
+        dbus_message_iter_close_container(args, &iter_struct);
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+         if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+         {
+           dbus_message_iter_recurse(args, &iter_struct);
+
+           iter_struct_ptr = &iter_struct;
+
+           if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(ce.ip_family)))
+           {
+             if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(ce.ip4.type)))
+             {
+               if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(ce.ip4.code)))
+               {
+                 if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(ce.ip6.type)))
+                 {
+                   if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(ce.ip6.code)))
+                   {
+                     /* There should be no more data after this in the iterator */
+                     if (dbus_message_iter_has_next(&iter_struct))
+                     {
+                       MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                       goto bail;
+                     }
+                   }
+                 }
+               }
+             }
+           }
+
+         }
+         else
+         {
+           MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+           goto bail;
+         }
+
+         /* Copy the content locally */
+         *((mmclient_call_end_reason_t*)data) = ce;
+      }
+  }
+
+    break;
+
+  case MSG_ID_DATA_GET_CALL_INFO_REQ:
+  {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*)data;
+        MMCLIENT_LOG_MED("%s(): Querying call info on Data hndl %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): Data handle to query info on on: %s\n", __func__, data_hndl);
+        strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+      }
+
+    }
+
+    break; /* case MSG_ID_DATA_RELEASE_SRVC_HNDL_RESP */
+
+  case MSG_ID_DATA_GET_CALL_INFO_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+         data_info = *((mmclient_call_info_formatter_ptr_t*) data);
+
+         MMCLIENT_LOG_MED("%s(): Sending Call info indication: \n", __func__);
+
+         /* open the struct for appending*/
+         if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+         {
+            MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_DATA_CALL, msg_id);
+            goto bail;
+         }
+
+         /*IFACE_name*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.iface)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Iface name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*num_addrs*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.num_addrs)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode num addrs for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*Valid V4*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.valid_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Valid V4 for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*Valid V6*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.valid_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Valid V6 for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IP v4 type*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.ip_type_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IP v4 type for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 address*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.iface_addr_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 address for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 mask*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.iface_mask_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 mask for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 gateway*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.gtwy_addr_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 gateway for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 gtway mask*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.gtwy_mask_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 gtway mask for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 DNS primary*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.dnsp_addr_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 DNS primary for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv4 DNS secondary*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.dnss_addr_v4)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv4 DNS secondary for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+
+        /*IP v6 type*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.ip_type_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IP v6 type for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 address*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.iface_addr_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 address for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 mask*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.iface_mask_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 mask for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 gateway*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.gtwy_addr_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 gateway for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 gtway mask*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_info.gtwy_mask_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 gtway mask for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 DNS primary*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.dnsp_addr_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 DNS primary for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*IPv6 DNS secondary*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_info.dnss_addr_v6)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode IPv6 DNS secondary for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /* close the struct container*/
+        dbus_message_iter_close_container(args, &iter_struct);
+
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_recurse(args, &iter_struct);
+
+          iter_struct_ptr = &iter_struct;
+
+          if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.iface)))
+          {
+            if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.num_addrs)))
+            {
+              if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.valid_v4)))
+              {
+                if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.valid_v6)))
+                {
+                  if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.ip_type_v4)))
+                  {
+                    if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.iface_addr_v4)))
+                    {
+                      if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.iface_mask_v4)))
+                      {
+                        if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.gtwy_addr_v4)))
+                        {
+                          if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.gtwy_mask_v4)))
+                          {
+                            if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.dnsp_addr_v4)))
+                            {
+                              if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.dnss_addr_v4)))
+                              {
+                                if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.ip_type_v6)))
+                                {
+                                  if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.iface_addr_v6)))
+                                  {
+                                    if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.iface_mask_v6)))
+                                    {
+                                      if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.gtwy_addr_v6)))
+                                      {
+                                        if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_UINT32, &iter_struct_ptr, (void*)&(data_info.gtwy_mask_v6)))
+                                        {
+                                          if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.dnsp_addr_v6)))
+                                          {
+                                            if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_info.dnss_addr_v6)))
+                                            {
+                                               /* There should be no more data after this in the iterator */
+                                               if (dbus_message_iter_has_next(&iter_struct))
+                                               {
+                                                  MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                                                  goto bail;
+                                               }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+       } /* Read cb struct */
+
+
+       strncpy((char *)data_info_params.iface, (char *)data_info.iface, MMCLIENT_MAX_IFACE_NAME_LEN+1);
+       data_info_params.num_addrs                = data_info.num_addrs;
+       data_info_params.valid_v4                 = data_info.valid_v4;
+       data_info_params.valid_v6                 = data_info.valid_v6;
+
+       data_info_params.ip_type_v4               = data_info.ip_type_v4;
+       strncpy((char *)data_info_params.iface_addr_v4, (char *)data_info.iface_addr_v4, MMCLIENT_STR_V4_BUF_SIZE);
+       data_info_params.iface_mask_v4            = data_info.iface_mask_v4;
+       strncpy((char *)data_info_params.gtwy_addr_v4, (char *)data_info.gtwy_addr_v4, MMCLIENT_STR_V4_BUF_SIZE);
+       data_info_params.gtwy_mask_v4             = data_info.gtwy_mask_v4;
+       strncpy((char *)data_info_params.dnsp_addr_v4, (char *)data_info.dnsp_addr_v4, MMCLIENT_STR_V4_BUF_SIZE);
+       strncpy((char *)data_info_params.dnss_addr_v4, (char *)data_info.dnss_addr_v4, MMCLIENT_STR_V4_BUF_SIZE);
+
+       data_info_params.ip_type_v6               = data_info.ip_type_v6;
+       strncpy((char *)data_info_params.iface_addr_v6, (char *)data_info.iface_addr_v6, MMCLIENT_STR_V6_BUF_SIZE);
+       data_info_params.iface_mask_v6            = data_info.iface_mask_v6;
+       strncpy((char *)data_info_params.gtwy_addr_v6, (char *)data_info.gtwy_addr_v6, MMCLIENT_STR_V6_BUF_SIZE);
+       data_info_params.gtwy_mask_v6             = data_info.gtwy_mask_v6;
+       strncpy((char *)data_info_params.dnsp_addr_v6, (char *)data_info.dnsp_addr_v6, MMCLIENT_STR_V6_BUF_SIZE);
+       strncpy((char *)data_info_params.dnss_addr_v6, (char *)data_info.dnss_addr_v6, MMCLIENT_STR_V6_BUF_SIZE);
+
+        /* Copy the content locally */
+         *( (mmclient_call_info_formatter_t*) data) = data_info_params;
+       } /* Type decode*/
+
+
+    }
+
+    break; /* case MSG_ID_DATA_GET_CALL_INFO_RESP */
+
+  case MSG_ID_DATA_CALL_INFO_IND:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+         data_cb = *((mmclient_netmgr_cb_cmd_t*)data);
+        /* open the struct for appending*/
+        if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*Call event*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(data_cb.call_evt)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Data handle for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /*Data Handle*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_cb.data_hndl)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Data handle for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+
+        /* close the struct container*/
+        dbus_message_iter_close_container(args, &iter_struct);
+
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+        {
+           dbus_message_iter_recurse(args, &iter_struct);
+
+           if((DBUS_TYPE_UINT32  == dbus_message_iter_get_arg_type(&iter_struct)))
+           {
+             dbus_message_iter_get_basic(&iter_struct, &(data_cb.call_evt));
+             dbus_message_iter_next(&iter_struct);
+
+             if((DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(&iter_struct)))
+             {
+               dbus_message_iter_get_basic(&iter_struct, &(data_cb.data_hndl));
+               dbus_message_iter_next(&iter_struct);
+
+               /* There should be no more data after this in the iterator */
+               if (dbus_message_iter_has_next(&iter_struct))
+               {
+                 MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                 goto bail;
+               }
+             }
+           }
+         }
+
+         data_cb_struct.evt = data_cb.call_evt;
+         strncpy((char *)data_cb_struct.data_hndl, (char *)data_cb.data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+
+         *((mmclient_call_info_param_info_t*)data) = data_cb_struct;
+
+       }
+    }
+
+    break; /* case MSG_ID_DATA_CALL_INFO_IND */
 
   case MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ:
     {
@@ -694,6 +1558,332 @@ static int mmclient_process_data_srvc_msgs
 bail:
   return rc;
 }
+
+/*============================================================================
+  FUNCTION: mmclient_process_profile_srvc_msgs
+============================================================================*/
+/*!
+@brief
+  Helper function to process profile service related messages
+*/
+/*==========================================================================*/
+static int mmclient_process_profile_srvc_msgs
+(
+  mmclient_msg_id_t     msg_id,
+  mmclient_enc_type_t   enc_type,
+  DBusMessageIter    *args,
+  void               *data
+)
+{
+  int rc = MM_FAILURE;
+  uint32_t reti = MM_FAILURE;
+  unsigned char  *nad_hndl = NULL;
+  DBusMessageIter iter_struct;
+  DBusMessageIter *iter_struct_ptr = NULL;
+  mmclient_data_call_param_info_ptr_t  data_profile_params;
+  mmclient_data_call_param_info_t      profile_params_str;
+  uint32_t                             prof_num;
+  mmclient_profile_delete_info_t       profile_delete_params;
+
+  memset(&data_profile_params , 0, sizeof(data_profile_params));
+  memset(&profile_params_str , 0, sizeof(profile_params_str));
+  memset(&profile_delete_params , 0, sizeof(profile_delete_params));
+
+  if (MSG_ID_INVALID == msg_id || !args || !data)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
+    goto bail;
+  }
+
+  switch (msg_id)
+  {
+    case MSG_ID_PROFILE_QUERY_REQ:
+    case MSG_ID_PROFILE_CREATE_REQ:
+    {
+
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_profile_params = *((mmclient_data_call_param_info_ptr_t*) data);
+
+        /* open the struct for appending*/
+        if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*NAD Handle*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(data_profile_params.data_hndl)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode NAD handle for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*IP family*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_profile_params.ip_family)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode Ip family for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+         /*Tech pref*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_profile_params.tech_pref)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode tech pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*auth pref*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &(data_profile_params.auth_pref)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode auth pref for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*apn name*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_profile_params.apn_name)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode apn name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*user name*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_profile_params.user_name)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode user name for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /*password*/
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(data_profile_params.password)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode password for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /* close the struct container*/
+        dbus_message_iter_close_container(args, &iter_struct);
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+         if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+         {
+           dbus_message_iter_recurse(args, &iter_struct);
+
+           iter_struct_ptr = &iter_struct;
+
+           if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_profile_params.data_hndl)))
+           {
+             if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_profile_params.ip_family)))
+             {
+               if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_profile_params.tech_pref)))
+               {
+                 if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_INT32, &iter_struct_ptr, (void*)&(data_profile_params.auth_pref)))
+                 {
+                   if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_profile_params.apn_name)))
+                   {
+                     if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_profile_params.user_name)))
+                     {
+                       if(MMCLIENT_SUCCESS == mmclient_dbus_struct_parse(DBUS_TYPE_STRING, &iter_struct_ptr, (void*)&(data_profile_params.password)))
+                       {
+                         /* There should be no more data after this in the iterator */
+                         if (dbus_message_iter_has_next(iter_struct_ptr))
+                         {
+                            MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                            goto bail;
+                         }
+                       }
+                     }
+                   }
+                 }
+               }
+             }
+           }
+         }
+         else
+         {
+           MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+           goto bail;
+         }
+
+        strncpy((char *)profile_params_str.data_hndl, (char *)data_profile_params.data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+        profile_params_str.call_params.ip_family = (data_profile_params.ip_family);
+        profile_params_str.call_params.tech_pref = (data_profile_params.tech_pref);
+        profile_params_str.call_params.auth_pref = (data_profile_params.auth_pref);
+        strncpy((char *)profile_params_str.call_params.apn_name, (char *)data_profile_params.apn_name, MMCLIENT_MAX_APN_LEN);
+        strncpy((char *)profile_params_str.call_params.user_name, (char *)data_profile_params.user_name, MMCLIENT_MAX_USERNAME_LEN);
+        strncpy((char *)profile_params_str.call_params.password, (char *)data_profile_params.password, MMCLIENT_MAX_PASSWORD_LEN);
+
+        MMCLIENT_LOG_MED("%s(): msg id %d \n", __func__, msg_id);
+
+        MMCLIENT_LOG_MED("%s(): DECODED NAD HANDLE  %s ! \n", __func__, profile_params_str.data_hndl);
+        MMCLIENT_LOG_MED("%s(): DECODED IP family   %d ! \n", __func__, profile_params_str.call_params.ip_family);
+        MMCLIENT_LOG_MED("%s(): DECODED tech pref   %d ! \n", __func__, profile_params_str.call_params.tech_pref);
+        MMCLIENT_LOG_MED("%s(): DECODED auth pred   %d ! \n", __func__, profile_params_str.call_params.auth_pref);
+        MMCLIENT_LOG_MED("%s(): DECODED APN name    %s ! \n", __func__, profile_params_str.call_params.apn_name);
+        MMCLIENT_LOG_MED("%s(): DECODED user name   %s ! \n", __func__, profile_params_str.call_params.user_name);
+        MMCLIENT_LOG_MED("%s(): DECODED password    %s ! \n", __func__, profile_params_str.call_params.password);
+
+        /* Copy the content locally */
+         *((mmclient_data_call_param_info_t*)data) = profile_params_str;
+      }
+
+    }
+      break; /* MSG_ID_PROFILE_QUERY_REQ / MSG_ID_PROFILE_CREATE_REQ*/
+
+    case MSG_ID_PROFILE_QUERY_RESP:
+    case MSG_ID_PROFILE_CREATE_RESP:
+    {
+        if(TYPE_ENCODE == enc_type)
+        {
+          prof_num = *((uint32_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &prof_num))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode user name for srvc_id [%d]:msg_id [%d]!\n",
+                        __func__, SRVC_ID_PROFILE, msg_id);
+            goto bail;
+          }
+
+        }
+        else if(TYPE_DECODE ==enc_type)
+        {
+          /* Decode the response for the MSG_ID_PROFILE_CREATE_RESP message */
+          if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &prof_num);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected error!\n", __func__);
+            goto bail;
+          }
+
+          /* Copy the response into the structure passed by client */
+          *( (uint32_t*) data ) = prof_num;
+        }
+     }
+      break; /* MSG_ID_PROFILE_QUERY_RESP / MSG_ID_PROFILE_CREATE_RESP  */
+
+    case MSG_ID_PROFILE_DELETE_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        profile_delete_params = *((mmclient_profile_delete_info_t*) data);
+
+        /* Open struct to encode cb information */
+        dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct);
+
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING,
+                                            &profile_delete_params.nad_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+
+        /* Profile num */
+        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32,
+                                            &profile_delete_params.prof_num))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_NAD, msg_id);
+          goto bail;
+        }
+
+        dbus_message_iter_close_container(args, &iter_struct);
+      }
+
+      if (TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_recurse(args, &iter_struct);
+
+          if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&iter_struct))
+          {
+            /* Read NAD handle information */
+            dbus_message_iter_get_basic(&iter_struct, &profile_delete_params.nad_hndl);
+            dbus_message_iter_next(&iter_struct);
+
+            /* Read NAD instance */
+            if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
+            {
+              dbus_message_iter_get_basic(&iter_struct, &profile_delete_params.prof_num);
+
+
+              /* There should be no more data after this in the iterator */
+              if (dbus_message_iter_has_next(&iter_struct))
+              {
+                MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                goto bail;
+              }
+            } /* Read Profile num */
+          } /* Read NAD handle */
+        } /* Read cb struct */
+
+       /* Copy the content locally */
+      *( (mmclient_profile_delete_info_t*) data) = profile_delete_params;
+      } /* Type decode*/
+
+    }
+      break; /* MSG_ID_PROFILE_DELETE_REQ */
+
+    case MSG_ID_PROFILE_DELETE_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        reti = *((uint32_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending profile delete response : %s\n", __func__,
+                                                               (reti == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &reti))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &reti);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): profile delete response: %u\n", __func__, reti);
+        *( (uint32_t*) data ) = reti;
+      }
+
+    }
+      break; /* MSG_ID_PROFILE_DELETE_RESP */
+
+    default:
+      MMCLIENT_LOG_ERR("%s(): Unrecognized msg id %d!", __func__, msg_id);
+      goto bail;
+      break;
+  }
+
+  rc = MM_SUCCESS;
+
+  bail:
+    return rc;
+
+}
+
 
 /*============================================================================
                            GLOBAL DEFINITIONS
@@ -1036,9 +2226,18 @@ int mmclient_dbus_encode_msg
 
   case SRVC_ID_DATA_CALL:
     rc = mmclient_process_data_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode DATA message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_PROFILE:
+    rc = mmclient_process_profile_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode PROFILE message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_NW_REG:
@@ -1121,9 +2320,18 @@ int mmclient_dbus_decode_msg
 
   case SRVC_ID_DATA_CALL:
     rc = mmclient_process_data_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to decode DATA message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_PROFILE:
+    rc = mmclient_process_profile_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to decode PROFILE message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_NW_REG:

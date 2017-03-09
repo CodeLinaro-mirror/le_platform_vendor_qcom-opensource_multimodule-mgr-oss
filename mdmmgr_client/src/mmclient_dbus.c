@@ -100,6 +100,12 @@ extern mmclient_status_t mmclient_process_nad_callback
   nad_cb_info_t *nad_ind
 );
 
+extern mmclient_status_t mmclient_data_evt_hdlr
+(
+  unsigned char               *dh,
+  mmclient_data_call_evt_t     evt
+);
+
 pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 #define MMCLIENT_DBUS_LOCK()                                     \
@@ -144,6 +150,14 @@ static int mmclient_dbus_register_signals(DBusError *error)
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
            SIGNAL_NAD_SYS_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_DATA_CALL_INFO_IND);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
@@ -291,6 +305,66 @@ bail:
 }
 
 /*============================================================================
+  FUNCTION: mmclient_handle_data_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process data signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_data_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int result = MM_FAILURE;
+  mmclient_call_info_param_info_t   client_cb;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  memset(&client_cb, 0, sizeof(mmclient_call_info_param_info_t));
+
+  switch (hdr->msg_id)
+  {
+    case MSG_ID_DATA_CALL_INFO_IND:
+    {
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &client_cb, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+    }
+
+      break;
+
+    default:
+      MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+      goto bail;
+  }
+
+  if (MMCLIENT_SUCCESS != mmclient_data_evt_hdlr(client_cb.data_hndl, client_cb.evt))
+  {
+    MMCLIENT_LOG_ERR("%s(): callback invocation failed!\n", __func__);
+    goto bail;
+  }
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+}
+
+
+/*============================================================================
   FUNCTION: mmclient_dbus_msg_filter
 ============================================================================*/
 /*!
@@ -379,6 +453,18 @@ static DBusHandlerResult mmclient_dbus_msg_filter
       }
 
       break; /* SRVC_ID_NAD */
+
+      case SRVC_ID_DATA_CALL:
+      {
+        if (MM_SUCCESS != mmclient_handle_data_indications(conn, message,
+                                                           signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass DATA signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_DATA_CALL */
     }
 
     dbus_error_free(&err);
