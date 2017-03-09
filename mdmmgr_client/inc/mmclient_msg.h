@@ -1,0 +1,328 @@
+/******************************************************************************
+
+                     M M C L I E N T _ M S G . H
+
+Copyright (c) 2017, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+******************************************************************************/
+#ifdef FEATURE_DATAOSS_TARGET_MCTM
+#ifndef _MMCLIENT_MSG_H_
+#define _MMCLIENT_MSG_H_
+
+/*============================================================================
+                             INCLUDE FILES
+============================================================================*/
+#include <stdint.h>
+#include <dbus/dbus.h>
+
+#include "mmclient.h"
+
+/*============================================================================
+                         GLOBAL DECLARATIONS
+============================================================================*/
+#define MM_SUCCESS 1
+#define MM_FAILURE 0
+
+#define MMCLIENT_MAX_NAD_HNDL_LEN 25
+#define MMCLIENT_INVALID_NAD_HNDL "nad_invalid"
+
+typedef enum
+{
+  MSG_ID_INVALID = 0x0,
+
+  /* NAD messages */
+  MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ = 0x00000001,
+  MSG_ID_NAD_GET_NUM_NAD_INSTANCES_RESP,
+  MSG_ID_NAD_GET_NAD_HNDL_REQ,
+  MSG_ID_NAD_GET_NAD_HNDL_RESP,
+  MSG_ID_NAD_GET_NAD_STATUS_REQ,
+  MSG_ID_NAD_GET_NAD_STATUS_RESP,
+  MSG_ID_NAD_RELEASE_NAD_HNDL_REQ,
+  MSG_ID_NAD_RELEASE_NAD_HNDL_RESP,
+  MSG_ID_NAD_SYS_IND,
+  MSG_ID_NAD_STATUS_CHANGE_IND,
+
+  /* Data call messages */
+  MSG_ID_DATA_GET_SRVC_HNDL_REQ,
+  MSG_ID_DATA_GET_SRVC_HNDL_RESP,
+  MSG_ID_DATA_START_CALL_REQ,
+  MSG_ID_DATA_START_CALL_RESP,
+  MSG_ID_DATA_STOP_CALL_REQ,
+  MSG_ID_DATA_STOP_CALL_RESP,
+  MSG_ID_DATA_GET_CALL_INFO_REQ,
+  MSG_ID_DATA_GET_CALL_INFO_RESP,
+  MSG_ID_DATA_RELEASE_SRVC_HNDL_REQ,
+  MSG_ID_DATA_RELEASE_SRVC_HNDL_RESP,
+  MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ,
+  MSG_ID_DATA_GET_CURR_BEARER_TECH_RESP,
+
+  MSG_ID_MDMMGR_CLIENT_DISCONNECT,
+
+  MSG_ID_MAX_FORCE_32_BIT = 0x7FFFFFFF
+} mmclient_msg_id_t;
+
+#define METHOD_GET_NUM_NAD_INSTANCES            "mmclient_get_num_nad_instances"
+#define METHOD_GET_NAD_HANDLE                   "mmclient_get_nad_handle"
+#define METHOD_GET_NAD_STATUS                   "mmclient_get_nad_status"
+#define METHOD_RELEASE_NAD_HANDLE               "mmclient_release_nad_handle"
+#define SIGNAL_NAD_SYS_IND                      "mmclient_nad_sys_ind"
+#define SIGNAL_NAD_STATUS_CHANGE_IND            "mmclient_nad_status_change_ind"
+
+#define METHOD_DATA_GET_SRVC_HNDL               "mmclient_data_get_srvc_hndl"
+#define METHOD_DATA_START_CALL                  "mmclient_data_start_call"
+#define METHOD_DATA_STOP_CALL                   "mmclient_data_stop_call"
+#define METHOD_DATA_GET_CALL_INFO               "mmclient_data_get_call_info"
+#define METHOD_DATA_RELEASE_SRVC_HNDL           "mmclient_data_release_srvc_hndl"
+#define METHOD_DATA_GET_CURR_BEARER_TECH        "mmclient_data_get_current_data_bearer_tech"
+
+#define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
+
+#define MMCLIENT_INVALID_CLIENT_ID  (UINT16_MAX - 1)
+
+#define MMCLIENT_DBUS_DEFAULT_TIMEOUT 50000
+
+typedef enum
+{
+  SRVC_ID_INVALID = -1,
+  SRVC_ID_NAD,
+  SRVC_ID_DATA_CALL,
+  SRVC_ID_PROFILE,
+  SRVC_ID_NW_REG,
+  SRVC_ID_SIM,
+  SRVC_ID_DEVICE,
+  SRVC_ID_DATA_SYSTEM,
+  SRVC_ID_MDMMGR,
+  SRVC_ID_MAX
+} mmclient_srvc_id_t;
+
+typedef enum
+{
+  TYPE_ENCODE,
+  TYPE_DECODE
+} mmclient_enc_type_t;
+
+typedef enum
+{
+  TYPE_INVALID = -1,
+  TYPE_REQUEST,
+  TYPE_RESPONSE,
+  TYPE_INDICATION,
+  TYPE_MAX
+} mmclient_msg_type_t;
+
+typedef uint16_t mmclient_client_id_t;
+
+/* Header to encode in each message exchanged between client and server
+   Service ID - Service to connect to on Modem Manager
+   Message ID - ID of the message
+   Client ID - ID of the client requesting for the message */
+typedef struct
+{
+  mmclient_srvc_id_t    srvc_id;
+  mmclient_msg_id_t     msg_id;
+  mmclient_client_id_t  client_id;
+} mmclient_msg_hdr_t;
+
+/* Callback information */
+typedef struct
+{
+  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_sys_ind_info_t cb_info;
+} nad_cb_info_t;
+
+/*============================================================================
+                         GLOBAL DECLARATIONS
+============================================================================*/
+
+/*============================================================================
+  FUNCTION: mmclient_get_client_id
+============================================================================*/
+/*!
+@brief
+  Returns the client ID received from the server or INVALID if none not set
+*/
+/*==========================================================================*/
+mmclient_client_id_t mmclient_get_client_id(void);
+
+/*============================================================================
+  FUNCTION: mmclient_get_msg_hdr
+============================================================================*/
+/*!
+@brief
+  Prepares an empty message header
+*/
+/*==========================================================================*/
+mmclient_msg_hdr_t* mmclient_get_msg_hdr(void);
+
+/*============================================================================
+  FUNCTION: mmclient_free_msg_hdr
+============================================================================*/
+/*!
+@brief
+  Frees the message header
+*/
+/*==========================================================================*/
+void mmclient_free_msg_hdr(mmclient_msg_hdr_t *msg_hdr);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_encode_hdr
+============================================================================*/
+/*!
+@brief
+  Encodes the message header into DBus format
+*/
+/*==========================================================================*/
+int mmclient_dbus_encode_hdr
+(
+  DBusMessageIter     *args,
+  mmclient_msg_hdr_t  *msg_hdr
+);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_decode_hdr
+============================================================================*/
+/*!
+@brief
+  Decodes header information from DBus message
+*/
+/*==========================================================================*/
+mmclient_msg_hdr_t* mmclient_dbus_decode_hdr
+(
+  DBusMessage     *msg,
+  DBusMessageIter *iter
+);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_get_msg
+============================================================================*/
+/*!
+@brief
+  Helper method to return a DBusMessage object
+
+@arg msg_type - to determine the type of message (request/response/signal)
+@arg method_name - the name of the method to be invoked
+@arg req_msg - if we need to construct a response message based on the request
+               message
+*/
+/*==========================================================================*/
+DBusMessage* mmclient_dbus_get_msg
+(
+  mmclient_msg_type_t  msg_type,
+  mmclient_msg_id_t    msg_id,
+  DBusMessage          *req_msg
+);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_encode_msg
+============================================================================*/
+/*!
+@brief
+  Encodes the message in DBus format
+*/
+/*==========================================================================*/
+int mmclient_dbus_encode_msg
+(
+  mmclient_msg_hdr_t   *msg_hdr,
+  mmclient_enc_type_t  enc_type,
+  DBusMessage          *msg,
+  DBusMessageIter      *args,
+  void                 *data,
+  DBusError            *err
+);
+
+/*=================================================================================
+  FUNCTION: mmclient_dbus_decode_msg
+=================================================================================*/
+/*!
+@brief
+  Encodes the message in DBus format
+*/
+/*===============================================================================*/
+int mmclient_dbus_decode_msg
+(
+  mmclient_msg_hdr_t   *msg_hdr,
+  mmclient_enc_type_t  enc_type,
+  DBusMessage          *msg,
+  DBusMessageIter      *args,
+  void                 *data,
+  DBusError            *err
+);
+
+/*=================================================================================
+  FUNCTION: mmclient_dbus_send_msg
+=================================================================================*/
+/*!
+@brief
+  Send via message via DBus
+*/
+/*===============================================================================*/
+int mmclient_dbus_send_msg
+(
+  DBusConnection       *conn,
+  DBusMessage          *msg,
+  mmclient_msg_hdr_t   *hdr,
+  mmclient_enc_type_t  enc_type,
+  void                 *data
+);
+
+/*=================================================================================
+  FUNCTION: mmclient_dbus_send_msg_sync
+=================================================================================*/
+/*!
+@brief
+  Send synchronous message via DBus
+*/
+/*===============================================================================*/
+int mmclient_dbus_send_msg_sync
+(
+  DBusConnection      *conn,
+  DBusMessage         *msg,
+  mmclient_msg_hdr_t  *hdr,
+  void                *req_data,
+  void                *resp_data
+);
+
+/*=================================================================================
+  FUNCTION: mmclient_dbus_send_signal
+=================================================================================*/
+/*!
+@brief
+  Send signal/indication/unsolicited messages via DBus
+*/
+/*===============================================================================*/
+int mmclient_dbus_send_signal
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  void               *data
+);
+
+#endif /* _MMCLIENT_MSG_H_ */
+
+#endif /* FEATURE_DATAOSS_TARGET_MCTM */

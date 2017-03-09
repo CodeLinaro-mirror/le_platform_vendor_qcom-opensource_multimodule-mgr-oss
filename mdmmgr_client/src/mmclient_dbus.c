@@ -1,0 +1,1136 @@
+/******************************************************************************
+
+                  M M C L I E N T _ D B U S . C
+
+Copyright (c) 2017, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+******************************************************************************/
+#ifdef FEATURE_DATAOSS_TARGET_MCTM
+/*============================================================================
+                             INCLUDE FILES
+============================================================================*/
+#include <pthread.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/select.h>
+#include <sys/time.h>
+#include <errno.h>
+#include <signal.h>
+
+#include "mmclient_util.h"
+#include "mmclient_dbus.h"
+#include "mmclient_msg.h"
+
+/*============================================================================
+                             LOCAL DECLARATIONS
+============================================================================*/
+#define MMCLIENT_DBUS_IS_ERROR_SET(err, msg)                   \
+  if (dbus_error_is_set(&err))                                 \
+  {                                                            \
+    MMCLIENT_LOG_ERR("%s(): %s! Err name: %s, Err msg: %s",    \
+                     __func__, msg, err.name, err.message);    \
+    goto bail;                                                 \
+  }
+
+#define MMCLIENT_DBUS_MAX_RULE_LEN 1024
+#define MAX_WATCH_LIST_LEN 20
+
+/* Global DBus connection state */
+static mmclient_dbus_state_t *conn_state;
+
+/* Flag to indicate that the client dbus connection has been initialized */
+static dbus_bool_t dbus_inited = FALSE;
+static dbus_bool_t connection_active = FALSE;
+
+/* File descriptor set used for event listening */
+static fd_set read_fds;
+static int max_fd;
+
+typedef struct
+{
+  DBusWatch *watch;
+  int       watch_fd;
+} mmclient_watch_info_t;
+
+struct clnt_timeout_list_t
+{
+  DBusTimeout *timeout;
+  struct clnt_timeout_list_t *next;
+};
+
+static struct clnt_timeout_list_t *tlist;
+
+static mmclient_watch_info_t watch_list[MAX_WATCH_LIST_LEN];
+static int wlist_size;
+
+pthread_t signal_thread;
+
+/* Pipe which connects the signal thread with the main thread. Mainly used for sending
+   a message to unblock select */
+int signal_thrd_fd[2];
+
+extern mmclient_status_t mmclient_process_nad_callback
+(
+  nad_cb_info_t *nad_ind
+);
+
+pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_DBUS_LOCK()                                     \
+  MMCLIENT_LOG_LOW("%s(): locking client mutex\n", __func__);    \
+  pthread_mutex_lock(&clnt_dbus_mtx);
+
+#define MMCLIENT_DBUS_UNLOCK()                                   \
+  MMCLIENT_LOG_LOW("%s(): unlocking client mutex\n", __func__);  \
+  pthread_mutex_unlock(&clnt_dbus_mtx);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_register_signals
+============================================================================*/
+/*!
+@brief
+  Helper function to register for signals
+*/
+/*==========================================================================*/
+static int mmclient_dbus_register_signals(DBusError *error)
+{
+  char rule[MMCLIENT_DBUS_MAX_RULE_LEN] = "";
+  int rc = MM_FAILURE;
+  DBusError err;
+
+  if (!error)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  err = *error;
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NAD_STATUS_CHANGE_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NAD_SYS_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  rc = MM_SUCCESS;
+
+bail:
+  return rc;
+}
+
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_register_signals
+============================================================================*/
+/*!
+@brief
+  Helper function to register for signals
+*/
+/*==========================================================================*/
+static int mmclient_dbus_unregister_signals(DBusError *error)
+{
+  char rule[MMCLIENT_DBUS_MAX_RULE_LEN] = "";
+  int rc = MM_FAILURE;
+  DBusError err;
+
+  if (!error)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  err = *error;
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NAD_STATUS_CHANGE_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to remove match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NAD_SYS_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to remove match");
+
+  rc = MM_SUCCESS;
+
+bail:
+  return rc;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_dispatch_msg
+============================================================================*/
+/*!
+@brief
+  Function to dispatch the message after processing it within watch
+*/
+/*==========================================================================*/
+static void mmclient_dbus_dispatch_msg(DBusConnection *conn)
+{
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid connection object!\n", __func__);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): dispatching data...\n", __func__);
+
+  /* Till there is data remaining on the DBus continue to dispatch */
+  while (DBUS_DISPATCH_DATA_REMAINS == dbus_connection_get_dispatch_status(conn))
+  {
+    dbus_connection_dispatch(conn);
+  }
+
+  if (DBUS_DISPATCH_NEED_MEMORY == dbus_connection_get_dispatch_status(conn))
+  {
+    MMCLIENT_LOG_ERR("%s(): could not complete message dispatch due to low memory!\n", __func__);
+  }
+
+bail:
+  return;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_handle_nad_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process NAD signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_nad_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int result = MM_FAILURE;
+  nad_cb_info_t nad_ind_info;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  switch (hdr->msg_id)
+  {
+  case MSG_ID_NAD_SYS_IND:
+  case MSG_ID_NAD_STATUS_CHANGE_IND:
+    {
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &nad_ind_info, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+    }
+
+    break;
+
+  default:
+    MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+    goto bail;
+  }
+
+  if (MMCLIENT_SUCCESS != mmclient_process_nad_callback(&nad_ind_info))
+  {
+    MMCLIENT_LOG_ERR("%s(): callback invocation failed!\n", __func__);
+    goto bail;
+  }
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_msg_filter
+============================================================================*/
+/*!
+@brief
+  Filter function registered with DBus to receive incoming signal requests.
+*/
+/*==========================================================================*/
+static DBusHandlerResult mmclient_dbus_msg_filter
+(
+  DBusConnection *conn,
+  DBusMessage    *message,
+  void           *data
+)
+{
+  DBusHandlerResult result = DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+  const char* signal_name;
+  const char *msg_interface;
+  int msg_type = 0;
+  mmclient_msg_hdr_t *signal_hdr = NULL;
+  DBusMessageIter    signal_iter;
+  DBusError err;
+
+  if (!conn || !message)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  MMCLIENT_DBUS_LOCK();
+
+  msg_type = dbus_message_get_type(message);
+  signal_name = dbus_message_get_member(message);
+  msg_interface = dbus_message_get_interface(message);
+
+  if (DBUS_MESSAGE_TYPE_SIGNAL == msg_type)
+  {
+    if (!strcmp(signal_name, "NameAcquired"))
+    {
+      /* As of now we don't do anything with this signal, ignore it */
+      goto bail;
+    }
+
+    if (!strcmp(signal_name, "Disconnected"))
+    {
+      MMCLIENT_LOG_ERR("%s(): disconnected from DBus! Interface: %s\n", __func__, msg_interface);
+      dbus_connection_set_exit_on_disconnect(conn_state->conn, FALSE);
+
+      connection_active = dbus_connection_get_is_connected(conn_state->conn);
+      conn_state->connection_status = STATE_DISCONNECTED;
+
+      goto bail;
+    }
+
+    MMCLIENT_LOG_MED("%s(): signal_name: %s\n", __func__, signal_name);
+
+    dbus_error_init(&err);
+
+    /* Initialize the iterator for parsing the command result */
+    if (!dbus_message_iter_init(message, &signal_iter))
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to initialize iterator for signal!\n", __func__);
+      goto bail;
+    }
+
+    /* Decode the header to check what message it is */
+    signal_hdr = mmclient_dbus_decode_hdr(message, &signal_iter);
+    if (!signal_hdr)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to decode error!\n", __func__);
+      goto bail;
+    }
+
+    MMCLIENT_LOG_LOW("\n%s(): srvc_id [%d], msg_id [%d], client_id [%d]\n",
+                     __func__, signal_hdr->srvc_id, signal_hdr->msg_id, signal_hdr->client_id);
+
+    switch (signal_hdr->srvc_id)
+    {
+    case SRVC_ID_NAD:
+      {
+        if (MM_SUCCESS != mmclient_handle_nad_indications(conn, message,
+                                                          signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass NAD signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_NAD */
+    }
+
+    dbus_error_free(&err);
+    mmclient_free_msg_hdr(signal_hdr);
+
+    result = DBUS_HANDLER_RESULT_HANDLED;
+  }
+
+bail:
+  MMCLIENT_DBUS_UNLOCK();
+  return result;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_add_watch
+============================================================================*/
+/*!
+@brief
+  Add watch function
+*/
+/*==========================================================================*/
+static dbus_bool_t mmclient_dbus_add_watch(DBusWatch *watch, void *data)
+{
+  int fd = -1;
+  uint8_t flags = 0;
+  dbus_bool_t ret = FALSE;
+
+  if (!watch)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  if (FALSE == dbus_watch_get_enabled(watch))
+  {
+    MMCLIENT_LOG_ERR("%s(): watch is disabled already!\n", __func__);
+    ret = TRUE;
+    goto bail;
+  }
+
+  if (MAX_WATCH_LIST_LEN == wlist_size)
+  {
+    MMCLIENT_LOG_ERR("%s(): reached maximum internal capacity to add watches!\n", __func__);
+    goto bail;
+  }
+
+  fd = dbus_watch_get_unix_fd(watch);
+  flags = dbus_watch_get_flags(watch);
+
+  if (flags & DBUS_WATCH_READABLE)
+  {
+    FD_SET(fd, &read_fds);
+    if (max_fd <= fd)
+    {
+      max_fd = fd;
+    }
+
+    /* Add the watch fd to the list */
+    watch_list[wlist_size].watch = watch;
+    watch_list[wlist_size].watch_fd = fd;
+    wlist_size++;
+
+    MMCLIENT_LOG_LOW("%s(): adding readable watch [%p], fd [%d], wlist_size [%d]\n",
+                     __func__, (void*) watch, fd, wlist_size);
+  }
+
+  ret = TRUE;
+
+bail:
+  MMCLIENT_LOG_LOW("%s(): exit...\n", __func__);
+  return ret;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_remove_watch
+============================================================================*/
+/*!
+@brief
+  Remove watch function
+*/
+/*==========================================================================*/
+static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
+{
+  int fd = -1;
+  int i = 0;
+
+  MMCLIENT_LOG_LOW("%s(): entry...\n", __func__);
+
+  if (!watch)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  if (0 == wlist_size)
+  {
+    MMCLIENT_LOG_ERR("%s(): watch fd list is already empty\n", __func__);
+  }
+
+  fd = dbus_watch_get_unix_fd(watch);
+  for (i = 0; i < wlist_size; i++)
+  {
+    if (watch_list[i].watch_fd == fd)
+    {
+      MMCLIENT_LOG_LOW("%s(): removing fd [%d] for watch [%p]\n", __func__, fd, (void*) watch);
+      /* Clear the fd from the read_fds set */
+      FD_CLR(fd, &read_fds);
+
+      /* Remove the entry from the watch_list */
+      watch_list[i].watch = NULL;
+      watch_list[i].watch_fd = -1;
+
+      /* Decrement the size */
+      wlist_size--;
+
+      break;
+    }
+  }
+
+bail:
+  MMCLIENT_LOG_LOW("%s(): exit...\n", __func__);
+  return;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_toggle_watch
+============================================================================*/
+/*!
+@brief
+  Toggle watch function
+*/
+/*==========================================================================*/
+static void mmclient_dbus_toggle_watch(DBusWatch *watch, void *data)
+{
+  if (!watch)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid param!\n", __func__);
+    goto bail;
+  }
+
+  if (dbus_watch_get_enabled(watch))
+  {
+    MMCLIENT_LOG_LOW("%s(): watch toggled....add [%p]\n", __func__, (void*) watch);
+    mmclient_dbus_add_watch(watch, data);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): watch toggled....remove [%p]\n", __func__, (void*) watch);
+    mmclient_dbus_remove_watch(watch, data);
+  }
+
+bail:
+  return;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_process_watches
+============================================================================*/
+/*!
+@brief
+  select-wait function for DBusWatch objects
+*/
+/*==========================================================================*/
+static int mmclient_dbus_process_watches(DBusConnection *conn)
+{
+  int ret;
+  int fd = -1;
+  int i = 0;
+  int rc = MM_FAILURE;
+
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid connection!\n", __func__);
+    goto bail;
+  }
+
+  /* Apart from the watch fds add the read fd of the pipe created at powerup to the read_fds set
+     To gracefully terminate the signal thread the main thread will write one byte to this pipe fd
+     which will unblock select and we can exit the function */
+  MMCLIENT_LOG_LOW("%s(): adding reader end of pipe fd [%d]\n", __func__, signal_thrd_fd[0]);
+  FD_SET(signal_thrd_fd[0], &read_fds);
+
+  if (max_fd <= signal_thrd_fd[0])
+  {
+    max_fd = signal_thrd_fd[0];
+  }
+
+  MMCLIENT_LOG_LOW("%s(): waiting for signal...\n", __func__);
+
+  ret = select(max_fd + 1, &read_fds, NULL, NULL, NULL);
+  if (-1 == ret)
+  {
+    MMCLIENT_LOG_ERR("%s(): select was interrupted. Possibly the underlying fd has been closed!",
+                     __func__);
+    goto bail;
+  }
+
+  if (ret > 0)
+  {
+    if (FD_ISSET(signal_thrd_fd[0], &read_fds))
+    {
+      MMCLIENT_LOG_MED("%s(): received message on the read pipe fd [%d]! Exiting the loop\n",
+                       __func__, signal_thrd_fd[0]);
+      goto bail;
+    }
+
+    /* Check if any of the watch fds are ready */
+    for (i = 0; i < wlist_size; i++)
+    {
+      fd = watch_list[i].watch_fd;
+
+      if (FD_ISSET(fd, &read_fds))
+      {
+        MMCLIENT_LOG_LOW("%s(): select unblocked on fd [%d], dispatch message\n", __func__, fd);
+
+        /* Handle the watch, may result in the watch getting freed */
+        dbus_watch_handle(watch_list[i].watch, DBUS_WATCH_READABLE);
+
+        mmclient_dbus_dispatch_msg(conn);
+      }
+    }
+  }
+
+  rc = MM_SUCCESS;
+
+bail:
+  return rc;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_add_timeout
+============================================================================*/
+/*!
+@brief
+  Add watch function
+*/
+/*==========================================================================*/
+static dbus_bool_t mmclient_dbus_add_timeout(DBusTimeout *timeout, void *data)
+{
+  dbus_bool_t ret = FALSE;
+  struct clnt_timeout_list_t *t_node;
+
+  MMCLIENT_LOG_ERR("%s(): entry...\n", __func__);
+
+  if (!timeout)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  if (FALSE == dbus_timeout_get_enabled(timeout))
+  {
+    MMCLIENT_LOG_ERR("%s(): timeout is disabled!\n", __func__);
+    ret = TRUE;
+    goto bail;
+  }
+
+  t_node = (struct clnt_timeout_list_t*) malloc(sizeof(struct clnt_timeout_list_t));
+  if (!t_node)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not allocate memory for timeout node!\n", __func__);
+    goto bail;
+  }
+
+  t_node->timeout = timeout;
+
+  if (tlist == NULL)
+  {
+    t_node->next = NULL;
+  }
+  else
+  {
+    t_node->next = tlist;
+  }
+
+  tlist = t_node;
+
+  MMCLIENT_LOG_LOW("%s(): added timeout [%p], interval [%d]\n",
+                   __func__, (void*) timeout, dbus_timeout_get_interval(timeout));
+
+  ret = TRUE;
+
+bail:
+   MMCLIENT_LOG_ERR("%s(): exit...\n", __func__);
+  return ret;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_remove_timeout
+============================================================================*/
+/*!
+@brief
+  Remove timeout
+*/
+/*==========================================================================*/
+static void mmclient_dbus_remove_timeout(DBusTimeout *timeout, void* data)
+{
+
+  struct clnt_timeout_list_t *pre = NULL;
+  struct clnt_timeout_list_t *curr = NULL;
+
+  curr = tlist;
+  while (curr != NULL)
+  {
+    if (curr->timeout == timeout)
+    {
+      if (pre == NULL)
+      {
+        tlist = curr->next;
+      }
+      else
+      {
+        pre->next = curr->next;
+      }
+
+      MMCLIENT_LOG_LOW("%s(): removing timeout [%p]!\n", __func__, (void*) timeout);
+      curr->timeout = NULL;
+      free(curr);
+      curr = NULL;
+      break;
+    }
+
+    pre = curr;
+    curr = curr->next;
+  }
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_toggle_timeout
+============================================================================*/
+/*!
+@brief
+  Toggle timeout function
+*/
+/*==========================================================================*/
+static void mmclient_dbus_toggle_timeout(DBusTimeout *timeout, void *data)
+{
+  if (!timeout)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid param!\n", __func__);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): timeout toggled!\n", __func__);
+
+  if (dbus_timeout_get_enabled(timeout))
+  {
+    MMCLIENT_LOG_LOW("%s(): adding timeout\n", __func__);
+    mmclient_dbus_add_timeout(timeout, data);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): removing timeout\n", __func__);
+    mmclient_dbus_remove_timeout(timeout, data);
+  }
+
+bail:
+  return;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_clear_watch_list
+============================================================================*/
+/*!
+@brief
+  Clears watch list
+*/
+/*==========================================================================*/
+void mmclient_dbus_clear_watch_list(void)
+{
+  int i = 0;
+
+  for (i = 0; i < MAX_WATCH_LIST_LEN; i++)
+  {
+    watch_list[i].watch = NULL;
+    watch_list[i].watch_fd = -1;
+  }
+}
+
+static void mmclient_dbus_send_disconnect_msg(void)
+{
+  DBusMessage *message = NULL;
+  mmclient_msg_hdr_t *req_msg_hdr = NULL;
+  int ret;
+
+  if (!conn_state || !conn_state->conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection is invalid. May have already been disconnected\n", __func__);
+    return;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): entry\n", __func__);
+
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_MDMMGR_CLIENT_DISCONNECT, NULL);
+  if (!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
+    return;
+  }
+
+  dbus_message_set_no_reply(message, TRUE);
+
+  req_msg_hdr = mmclient_get_msg_hdr();
+  req_msg_hdr->srvc_id = SRVC_ID_MDMMGR;
+  req_msg_hdr->msg_id = MSG_ID_MDMMGR_CLIENT_DISCONNECT;
+  req_msg_hdr->client_id = conn_state->client_id;
+
+  ret = mmclient_dbus_send_msg(conn_state->conn, message, req_msg_hdr, TYPE_REQUEST, NULL);
+  if (MM_SUCCESS != ret)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    goto bail;
+  }
+
+bail:
+  dbus_message_unref(message);
+  mmclient_free_msg_hdr(req_msg_hdr);
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_signal_hdlr
+============================================================================*/
+/*!
+@brief
+  Thread function which listens for signals
+
+@note
+  Dependencies
+    - Client DBus connection should have already been setup
+    - Client connection state should be valid
+    - Main thread should have created the signal_thr_fd pipe
+*/
+/*==========================================================================*/
+static void *mmclient_dbus_signal_hdlr(void* args)
+{
+  dbus_bool_t ret = 0;
+  DBusError error;
+
+  (void) args;
+
+  dbus_error_init(&error);
+
+  if (!conn_state->conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): Bad connection object!!\n", __func__);
+    goto bail;
+  }
+
+  /* Register for signals sent from modem manager */
+  if (MM_SUCCESS != mmclient_dbus_register_signals(&error))
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to register for signals!\n", __func__);
+    goto bail;
+  }
+
+  ret = dbus_connection_add_filter(conn_state->conn,           /* Client DBus connection object*/
+                                   mmclient_dbus_msg_filter,   /* Signal handler function */
+                                   NULL,                       /* userdata - not used currently */
+                                   NULL);                      /* Signal handler free function
+                                                                  not used currently */
+  if (FALSE == ret)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to add filter function!\n", __func__);
+    goto bail;
+  }
+
+  /* We are only interested in reading from the fd */
+  FD_ZERO(&read_fds);
+
+  dbus_connection_set_exit_on_disconnect(conn_state->conn, FALSE);
+
+  mmclient_dbus_clear_watch_list();
+
+  /* Set watch and timeout functions */
+  ret = dbus_connection_set_watch_functions(conn_state->conn,
+                                            mmclient_dbus_add_watch,
+                                            mmclient_dbus_remove_watch,
+                                            mmclient_dbus_toggle_watch,
+                                            NULL, NULL);
+  if (FALSE == ret)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to set watch functions!\n", __func__);
+    goto bail;
+  }
+
+  ret = dbus_connection_set_timeout_functions(conn_state->conn,
+                                              mmclient_dbus_add_timeout,
+                                              mmclient_dbus_remove_timeout,
+                                              mmclient_dbus_toggle_timeout,
+                                              NULL, NULL);
+  if (FALSE == ret)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to set timeout functions!\n", __func__);
+    goto bail;
+  }
+
+  /* Run main loop. The messages will be received and processed in the following order
+     1. Block on select()
+     2. When a signal arrives select will get unblocked. Mark the watch as 'handled'
+     3. Dispatch the message to the registered filter function
+     4. Receive the response in the filter function and process it
+     5. Set RESULT_HANDLED flag if handled successfully
+     6. Go back to wait-select loop */
+
+  while (TRUE == dbus_connection_get_is_connected(conn_state->conn))
+  {
+    ret = mmclient_dbus_process_watches(conn_state->conn);
+    if (MM_SUCCESS != ret)
+    {
+      MMCLIENT_LOG_ERR("%s(): client loop was interrupted...exiting thread\n", __func__);
+      break;
+    }
+  }
+
+bail:
+  if (TRUE == dbus_connection_get_is_connected(conn_state->conn))
+  {
+    /* Cleanup */
+    MMCLIENT_LOG_MED("%s(): cleaning up state...\n", __func__);
+    ret = dbus_connection_set_watch_functions(conn_state->conn, NULL, NULL, NULL, NULL, NULL);
+    if (!ret)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to set watch functions!\n", __func__);
+    }
+
+    ret = dbus_connection_set_timeout_functions(conn_state->conn, NULL, NULL, NULL, NULL, NULL);
+    if (!ret)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to set timeout functions!\n", __func__);
+    }
+
+    /* Remove the connection filter */
+    dbus_connection_remove_filter(conn_state->conn, mmclient_dbus_msg_filter, NULL);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "Failed to unregister "
+                                      "filter function from DBus");
+
+    if (MM_SUCCESS != mmclient_dbus_unregister_signals(&error))
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to unregister signals!\n", __func__);
+    }
+
+    FD_ZERO(&read_fds);
+    mmclient_dbus_clear_watch_list();
+
+    /* If the loop was not terminated as a result of "Disconnected" signal
+     we can perform some cleanup*/
+    (void) dbus_bus_release_name(conn_state->conn, MMCLIENT_DBUS_NAME, NULL);
+
+    dbus_connection_close(conn_state->conn);
+    dbus_connection_unref(conn_state->conn);
+    conn_state->conn = NULL;
+    free(conn_state);
+    conn_state = NULL;
+  }
+
+  /* We are done with error object by this point, free it */
+  dbus_error_free(&error);
+  return NULL;
+}
+
+/*============================================================================
+                             GLOBAL DEFINITIONS
+============================================================================*/
+/*============================================================================
+  FUNCTION: mmclient_get_connection_state
+============================================================================*/
+/*!
+@brief
+  Returns the DBus connection state object
+
+@return
+  mmclient_dbus_state_t reference
+*/
+/*===========================================================================*/
+mmclient_dbus_state_t* mmclient_get_connection_state(void)
+{
+  /* Check if the connection was previously terminated */
+  if (conn_state && conn_state->connection_status == STATE_DISCONNECTED)
+  {
+    MMCLIENT_LOG_ERR("%s(): the previously setup connection was disconnected....\n", __func__);
+
+    /* Join the signal thread to reclaim resouces */
+    MMCLIENT_LOG_LOW("%s(): waiting for old signal thread to terminate...\n", __func__);
+    pthread_join(signal_thread, NULL);
+
+    /* The connection is already closed so we just need to unreference the previous connection */
+    dbus_connection_unref(conn_state->conn);
+
+    conn_state->conn = NULL;
+    free(conn_state);
+    conn_state = NULL;
+
+    mmclient_dbus_deinit();
+  }
+
+  if (!dbus_inited)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection is not yet initialized!", __func__);
+    return NULL;
+  }
+
+  return conn_state;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_init
+============================================================================*/
+/*!
+@brief
+  Initialize DBus connection
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*===========================================================================*/
+int mmclient_dbus_init(void)
+{
+  int rc = MM_FAILURE;
+  int reti;
+  DBusError error;
+
+  conn_state = (mmclient_dbus_state_t*) malloc(sizeof(mmclient_dbus_state_t));
+  if (!conn_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to initialize connection state!\n", __func__);
+    goto bail;
+  }
+
+  memset(conn_state, 0, sizeof(mmclient_dbus_state_t));
+
+  dbus_error_init(&error);
+
+  /* Obtain a DBusConnection reference */
+  conn_state->conn = dbus_bus_get_private(DBUS_BUS_SYSTEM, &error);
+  if (dbus_error_is_set(&error))
+  {
+    MMCLIENT_LOG_ERR("%s(): connection error! Err: %s\n", __func__, error.message);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): obtained connection reference to DBus session [%p]\n",
+                   __func__, (void*) conn_state->conn);
+
+  /* Request a unique bus name from DBus session */
+  reti = dbus_bus_request_name(conn_state->conn,
+                               MMCLIENT_DBUS_NAME,
+                               DBUS_NAME_FLAG_REPLACE_EXISTING,
+                               &error);
+  if (dbus_error_is_set(&error))
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get unique bus name! Err: %s\n", __func__, error.message);
+    goto bail;
+  }
+
+  if (DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER != reti)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not become the primary owner of DBus connection!\n", __func__);
+    goto bail;
+  }
+
+  conn_state->name = MMCLIENT_DBUS_NAME;
+  conn_state->path = MMCLIENT_DBUS_OBJECT_PATH;
+  conn_state->connection_status = STATE_CONNECTED;
+
+  MMCLIENT_LOG_LOW("%s(): obtained unique name [%s] for connection [%p]\n",
+                   __func__, conn_state->name, (void *) conn_state->conn);
+
+  /* Create a pipe */
+  reti = pipe(signal_thrd_fd);
+  if (reti != 0)
+  {
+    MMCLIENT_LOG_ERR("%s(): pipe failed! Err: %s\n", __func__, strerror(errno));
+    goto bail;
+  }
+
+  if (0 != pthread_create(&signal_thread, NULL, mmclient_dbus_signal_hdlr, NULL))
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to start signal handler thread!\n", __func__);
+    goto bail;
+  }
+
+  conn_state->client_id = MMCLIENT_INVALID_CLIENT_ID;
+
+  /* Ensures DBus performs some level of thread locking on its data structures */
+  dbus_threads_init_default();
+
+  /* DBus state is inited */
+  dbus_inited = TRUE;
+
+  /* Flag to indicate that the connection object to DBus is valid and in connected state */
+  connection_active = TRUE;
+
+  rc = MM_SUCCESS;
+
+bail:
+  dbus_error_free(&error);
+  return rc;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_deinit
+============================================================================*/
+/*!
+@brief
+  De-initialize DBus connection
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*===========================================================================*/
+int mmclient_dbus_deinit()
+{
+  int rc = MM_FAILURE;
+  char ch = 'q';
+  ssize_t wrt;
+
+  if (dbus_inited == FALSE)
+  {
+    MMCLIENT_LOG_MED("%s(): already de-inited\n", __func__);
+    rc = MM_SUCCESS;
+    return rc;
+  }
+
+  MMCLIENT_LOG_MED("%s(): entry\n", __func__);
+
+  /* The connection_active flag will be set to FALSE when we receive a "Disconnected" signal
+     on the connection. In that case we would have exited the signal thread. If the connection
+     was not forcefully terminated we need to manually unblock the signal thread and un-initialize
+     the state */
+  if (connection_active)
+  {
+    /* Send disconnect signal to the server so that proper cleanup happens on the other side */
+    mmclient_dbus_send_disconnect_msg();
+
+    /* Write something on the pipe fd to unblock select in the signal thread and exit */
+    wrt = write(signal_thrd_fd[1], &ch, 1);
+    if (wrt == -1)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to write! Err: %s\n", __func__, strerror(errno));
+    }
+
+    pthread_join(signal_thread, NULL);
+  }
+
+  dbus_inited = FALSE;
+
+  rc = MM_SUCCESS;
+
+  MMCLIENT_LOG_MED("%s(): exit\n", __func__);
+  return rc;
+}
+
+#endif /* FEATURE_DATAOSS_TARGET_MCTM */
