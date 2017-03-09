@@ -51,6 +51,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MMCLIENT_MAX_NAD_HNDL_LEN 25
 #define MMCLIENT_INVALID_NAD_HNDL "nad_invalid"
 #define MMCLIENT_MAX_DATA_HNDL_LEN  25
+#define MMCLIENT_MAX_NW_REG_HNDL_LEN 25
+#define MMCLIENT_MAX_SIM_HNDL_LEN    25
 #define MMCLIENT_INVALID_IP_ADDR "ipaddr_invalid"
 #define MMCLIENT_INVALID_PROFILE ((unsigned int)0xFFFFFFFF)
 
@@ -99,6 +101,53 @@ typedef enum
   MSG_ID_PROFILE_SET_INITIAL_ATTACH_REQ,
   MSG_ID_PROFILE_SET_INITIAL_ATTACH_RESP,
 
+  /* Network Registration messages */
+  MSG_ID_NW_REG_GET_SRVC_HNDL_REQ,
+  MSG_ID_NW_REG_GET_SRVC_HNDL_RESP,
+  MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ,
+  MSG_ID_NW_REG_RELEASE_SRVC_HNDL_RESP,
+  MSG_ID_NW_REG_GET_PROPERTIES_REQ,
+  MSG_ID_NW_REG_GET_PROPERTIES_RESP,
+  MSG_ID_NW_REG_REGISTER_NETWORK_REQ,
+  MSG_ID_NW_REG_REGISTER_NETWORK_RESP,
+  MSG_ID_NW_REG_GET_OPERATOR_REQ,
+  MSG_ID_NW_REG_GET_OPERATOR_RESP,
+  MSG_ID_NW_REG_SCAN_OPERATORS_REQ,
+  MSG_ID_NW_REG_SCAN_OPERATORS_RESP,
+  MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ,
+  MSG_ID_NW_REG_GET_RADIO_SETTINGS_RESP,
+  MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ,
+  MSG_ID_NW_REG_SET_RADIO_SETTINGS_RESP,
+  MSG_ID_NW_REG_REGISTER_IND_REQ,
+  MSG_ID_NW_REG_REGISTER_IND_RESP,
+  MSG_ID_NW_REG_PROPERTIES_IND,
+
+  /* SIM Management messages */
+  MSG_ID_SIM_GET_SRVC_HNDL_REQ,
+  MSG_ID_SIM_GET_SRVC_HNDL_RESP,
+  MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ,
+  MSG_ID_SIM_RELEASE_SRVC_HNDL_RESP,
+  MSG_ID_SIM_ENTER_PIN_REQ,
+  MSG_ID_SIM_ENTER_PIN_RESP,
+  MSG_ID_SIM_CHANGE_PIN_REQ,
+  MSG_ID_SIM_CHANGE_PIN_RESP,
+  MSG_ID_SIM_RESET_PIN_REQ,
+  MSG_ID_SIM_RESET_PIN_RESP,
+  MSG_ID_SIM_SET_PIN_PROTECTION_REQ,
+  MSG_ID_SIM_SET_PIN_PROTECTION_RESP,
+  MSG_ID_SIM_GET_PROPERTIES_REQ,
+  MSG_ID_SIM_GET_PROPERTIES_RESP,
+  MSG_ID_SIM_REGISTER_IND_REQ,
+  MSG_ID_SIM_REGISTER_IND_RESP,
+  MSG_ID_SIM_PROPERTIES_IND,
+  MSG_ID_SIM_AVAILABILITY_IND,
+
+  /* Attach messages */
+  MSG_ID_ATTACH_GET_STATUS_REQ,
+  MSG_ID_ATTACH_GET_STATUS_RESP,
+  MSG_ID_ATTACH_SET_ATTACH_REQ,
+  MSG_ID_ATTACH_SET_ATTACH_RESP,
+
   MSG_ID_MDMMGR_CLIENT_DISCONNECT,
 
   MSG_ID_MAX_FORCE_32_BIT = 0x7FFFFFFF
@@ -124,6 +173,31 @@ typedef enum
 #define METHOD_PROFILE_CREATE                   "mmclient_profile_create"
 #define METHOD_PROFILE_DELETE                   "mmclient_profile_delete"
 #define METHOD_PROFILE_MODIFY                   "mmclient_profile_modify"
+
+#define METHOD_NW_REG_GET_SRVC_HNDL             "mmclient_nw_reg_get_srvc_hndl"
+#define METHOD_NW_REG_RELEASE_SRVC_HNDL         "mmclient_nw_reg_release_srvc_hndl"
+#define METHOD_NW_REG_PROPERTIES_REGISTER_IND   "mmclient_nw_reg_properties_register_ind"
+#define METHOD_NW_REG_GET_PROPERTIES            "mmclient_nw_reg_get_properties"
+#define METHOD_NW_REG_REGISTER_NETWORK          "mmclient_nw_reg_register_network"
+#define METHOD_NW_REG_GET_OPERATOR              "mmclient_nw_reg_get_operator"
+#define METHOD_NW_REG_SCAN_OPERATORS            "mmclient_nw_reg_scan_operators"
+#define METHOD_NW_REG_GET_RADIO_SETTINGS        "mmclient_nw_reg_get_radio_settings"
+#define METHOD_NW_REG_SET_RADIO_SETTINGS        "mmclient_nw_reg_set_radio_settings"
+#define SIGNAL_NW_REG_PROPERTIES_IND            "mmclient_nw_reg_properties_ind"
+
+#define METHOD_SIM_GET_SRVC_HNDL                "mmclient_sim_get_srvc_hndl"
+#define METHOD_SIM_RELEASE_SRVC_HNDL            "mmclient_sim_release_srvc_hndl"
+#define METHOD_SIM_ENTER_PIN                    "mmclient_sim_enter_pin"
+#define METHOD_SIM_CHANGE_PIN                   "mmclient_sim_change_pin"
+#define METHOD_SIM_RESET_PIN                    "mmclient_sim_reset_pin"
+#define METHOD_SIM_SET_PIN_PROTECTION           "mmclient_sim_set_pin_protection"
+#define METHOD_SIM_GET_PROPERTIES               "mmclient_sim_get_properties"
+#define METHOD_SIM_REGISTER_IND                 "mmclient_sim_register_ind"
+#define SIGNAL_SIM_AVAILABILITY_IND             "mmclient_sim_availability_ind"
+#define SIGNAL_SIM_PROPERTIES_IND               "mmclient_sim_properties_ind"
+
+#define METHOD_ATTACH_GET_STATUS                "mmclient_attach_get_status"
+#define METHOD_ATTACH_SET_ATTACH                "mmclient_attach_set_attach"
 
 #define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
 
@@ -186,6 +260,36 @@ typedef struct
   unsigned char                    *data_hndl;
 }mmclient_netmgr_cb_cmd_t;
 
+typedef struct
+{
+  char                      *sim_hndl;
+  mmclient_sim_properties_t sim_properties;
+} sim_cb_properties_t;
+
+typedef struct
+{
+  char                        *sim_hndl;
+  mmclient_sim_availability_t sim_availability;
+} sim_cb_availability_t;
+
+typedef struct
+{
+  char                      sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  mmclient_sim_properties_t sim_properties;
+} sim_cb_properties_params_t;
+
+typedef struct
+{
+  char                         nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  mmclient_nw_reg_properties_t nw_reg_properties;
+} nw_reg_cb_properties_params_t;
+
+typedef struct
+{
+  char                        sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  mmclient_sim_availability_t sim_availability;
+} sim_cb_availability_params_t;
+
 /*Data call params send stuct*/
 typedef struct
 {
@@ -217,6 +321,48 @@ typedef struct
   unsigned char            *nad_hndl;
   mmclient_profile_id_t     prof_num;
 }mmclient_profile_delete_info_t;
+
+/* SIM Register Ind Params */
+typedef struct
+{
+  mmclient_sim_properties_validity_mask_t validity_mask;
+  char                                    sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_register_ind_t;
+
+/* SIM Register Ind Params Formatter - uses char* instead of char[] */
+typedef struct
+{
+  char                                    *sim_hndl;
+  mmclient_sim_properties_validity_mask_t validity_mask;
+}mmclient_sim_register_ind_formatter_t;
+
+/* Attach Params - uses char* instead of char[] */
+typedef struct
+{
+  mmclient_attach_t  attach_info;
+  char               nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+}mmclient_attach_info_params_t;
+
+/* Attach Params Formatter - uses char* instead of char[] */
+typedef struct
+{
+  char              *nad_hndl;
+  mmclient_attach_t  attach_info;
+}mmclient_attach_info_formatter_t;
+
+/* NW Reg Register Ind Params */
+typedef struct
+{
+  mmclient_nw_reg_validity_mask_t validity_mask;
+  char                            nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+}mmclient_nw_reg_register_ind_t;
+
+/* SIM Register Ind Params Formatter - uses char* instead of char[] */
+typedef struct
+{
+  char                            *nw_reg_hndl;
+  mmclient_nw_reg_validity_mask_t validity_mask;
+}mmclient_nw_reg_register_ind_formatter_t;
 
 
 /*============================================================================

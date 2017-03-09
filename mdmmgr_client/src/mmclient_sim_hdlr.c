@@ -1,0 +1,772 @@
+/******************************************************************************
+
+                M M C L I E N T _ S I M _ H D L R . C
+
+Copyright (c) 2017, The Linux Foundation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of The Linux Foundation nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+******************************************************************************/
+#ifdef FEATURE_DATAOSS_TARGET_MCTM
+/*============================================================================
+                             INCLUDE FILES
+============================================================================*/
+
+#include "mmclient_dbus.h"
+#include "mmclient_util.h"
+#include "mmclient_msg.h"
+
+#define VAR_UNUSED(X) (void)(X)
+
+typedef uint8_t boolean;
+#define MM_FALSE 0
+#define MM_TRUE 1
+
+#define MMCLIENT_MAX_SIM_CLIENT  (10)
+
+typedef struct
+{
+  boolean                  valid;
+  mmclient_sim_hndl_t      st_hndl;
+  mmclient_sim_cb_func_t   mmclient_cb_func;
+  mmclient_sim_ind_cb_fn_t mmclient_ind_cb_fn;
+  void                     *user_data;
+  char                     sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+} mmclient_sim_client_info_t;
+
+static mmclient_sim_client_info_t mm_sim_client_info[MMCLIENT_MAX_SIM_CLIENT];
+
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_get_srvc_hndl
+===========================================================================*/
+/*!
+@brief
+  Function to get handle for SIM service
+
+@return
+  mmclient_sim_hndl_t reference
+
+@arg nad_hndl - NAD handle
+@arg cb - callback function to receive indication about SIM status
+@arg *user_data - any information the caller wants to pass through
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
+(
+  mmclient_nad_hndl_t      nad_hndl,
+  mmclient_sim_cb_func_t   cb,
+  void                     *user_data
+)
+{
+  /*Use the IPC to invoke acquire SIM service handle from Modem Manager on the NAD
+  instance corresponding to the NAD handle provided here*/
+
+  int i,ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  char sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+
+  MMCLIENT_LOG_ERR("%s(): Running mmclient_sim_get_srvc_hndl\n", __func__);
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(!mm_sim_client_info[i].valid)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    /*Error. No more SIM handles*/
+    MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
+    return NULL;
+  }
+  else
+  {
+    dbus_client_state = mmclient_get_connection_state();
+    if (!dbus_client_state)
+    {
+      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+      goto bail;
+    }
+
+    conn = dbus_client_state->conn;
+    if (!conn)
+    {
+      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+      goto bail;
+    }
+
+    /* Get message object */
+    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_GET_SRVC_HNDL_REQ, NULL);
+    if(!message)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+      goto bail;
+    }
+
+    /* Prepare message header */
+    msg_hdr = mmclient_get_msg_hdr();
+    msg_hdr->srvc_id = SRVC_ID_SIM;
+    msg_hdr->msg_id = MSG_ID_SIM_GET_SRVC_HNDL_REQ;
+    msg_hdr->client_id = dbus_client_state->client_id;
+
+    /*mmclient_lookup_nad_info(nh)*/
+
+    ret = mmclient_dbus_send_msg_sync(conn,
+                                      message,
+                                      msg_hdr,
+                                      (void*) nad_hndl,
+                                      (void*)&sim_hndl);
+
+    if(ret == MM_SUCCESS)
+    {
+      mm_sim_client_info[i].valid = MM_TRUE;
+      mm_sim_client_info[i].mmclient_cb_func = cb;
+      mm_sim_client_info[i].user_data = user_data;
+      snprintf(mm_sim_client_info[i].sim_hndl,
+               MMCLIENT_MAX_SIM_HNDL_LEN,
+               sim_hndl);
+      mm_sim_client_info[i].st_hndl = (mmclient_sim_hndl_t) mm_sim_client_info[i].sim_hndl;
+
+      MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
+                       __func__,
+                       mm_sim_client_info[i].st_hndl,
+                       mm_sim_client_info[i].sim_hndl,
+                       i);
+
+      return (mm_sim_client_info[i].st_hndl);
+    }
+  }
+
+bail:
+  return NULL;
+}
+
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_release_srvc_hndl
+===========================================================================*/
+/*!
+@brief
+  Function to release SIM service handle
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_release_srvc_hndl
+(
+   mmclient_sim_hndl_t sim_hndl
+)
+{
+  int i, ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+        mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    /*Error. No matching SIM handles to release*/
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    return MMCLIENT_FAILURE;
+  }
+  else
+  {
+    dbus_client_state = mmclient_get_connection_state();
+    if (!dbus_client_state)
+    {
+      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+      goto bail;
+    }
+
+    conn = dbus_client_state->conn;
+    if (!conn)
+    {
+      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+      goto bail;
+    }
+
+    /* Get message object */
+    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ, NULL);
+    if(!message)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+      goto bail;
+    }
+
+    /* Prepare message header */
+    msg_hdr = mmclient_get_msg_hdr();
+    msg_hdr->srvc_id = SRVC_ID_SIM;
+    msg_hdr->msg_id = MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ;
+    msg_hdr->client_id = dbus_client_state->client_id;
+
+    ret = mmclient_dbus_send_msg( conn,
+                                  message,
+                                  msg_hdr,
+                                  TYPE_ENCODE,
+                                  (void*)&(mm_sim_client_info[i].sim_hndl));
+
+    /*Call function to release SIM handle
+    /Rel_data_srvc_handle never fails*/
+    mm_sim_client_info[i].valid = MM_FALSE;
+    mm_sim_client_info[i].st_hndl = NULL;
+    mm_sim_client_info[i].mmclient_cb_func = NULL;
+    mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
+    mm_sim_client_info[i].user_data = NULL;
+  }
+
+  if(ret == MM_SUCCESS)
+    return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_enter_pin
+===========================================================================*/
+/*!
+@brief
+  Function to enter SIM pin
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg *enter_pin_info - Information about SIM pin
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_enter_pin
+(
+  mmclient_sim_hndl_t           sim_hndl,
+  mmclient_sim_enter_pin_info_t *enter_pin_info
+)
+{
+  VAR_UNUSED(sim_hndl);
+  VAR_UNUSED(enter_pin_info);
+
+  return MMCLIENT_SUCCESS;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_change_pin
+===========================================================================*/
+/*!
+@brief
+  Function to change the PIN
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg *change_pin_info - New PIN information
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_change_pin
+(
+  mmclient_sim_hndl_t            sim_hndl,
+  mmclient_sim_change_pin_info_t *change_pin_info
+)
+{
+  VAR_UNUSED(sim_hndl);
+  VAR_UNUSED(change_pin_info);
+
+  return MMCLIENT_SUCCESS;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_reset_pin
+===========================================================================*/
+/*!
+@brief
+  Function to reset SIM pin
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg *reset_pin_info - New PIN information
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_reset_pin
+(
+  mmclient_sim_hndl_t           sim_hndl,
+  mmclient_sim_reset_pin_info_t *reset_pin_info
+)
+{
+  VAR_UNUSED(sim_hndl);
+  VAR_UNUSED(reset_pin_info);
+
+  return MMCLIENT_SUCCESS;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_set_pin_protection
+===========================================================================*/
+/*!
+@brief
+  Function to set PIN protection
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg *lock_pin_info - PIN information
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_set_pin_protection
+(
+  mmclient_sim_hndl_t          sim_hndl,
+  mmclient_sim_lock_pin_info_t *lock_pin_info
+)
+{
+  VAR_UNUSED(sim_hndl);
+  VAR_UNUSED(lock_pin_info);
+
+  return MMCLIENT_SUCCESS;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_get_properties
+===========================================================================*/
+/*!
+@brief
+  Function to get SIM properties
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg *sim_properties - SIM properties
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_get_properties
+(
+  mmclient_sim_hndl_t sim_hndl,
+  mmclient_sim_properties_t *sim_properties
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+        mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): Addr compare: st_hndl=%p compared to sim_hndl=%p\n", __func__, 
+                   mm_sim_client_info[i].st_hndl, sim_hndl);
+
+  MMCLIENT_LOG_LOW("%s(): Value compare: st_hndl=%s compared to sim_hndl=%s\n", __func__, 
+                   (char*) mm_sim_client_info[i].st_hndl, (char*) sim_hndl);
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    /*Error. No matching SIM handles to release*/
+    return MMCLIENT_FAILURE;
+  }
+  else
+  {
+    dbus_client_state = mmclient_get_connection_state();
+    if (!dbus_client_state)
+    {
+      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+      goto bail;
+    }
+
+    conn = dbus_client_state->conn;
+    if (!conn)
+    {
+      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+      goto bail;
+    }
+
+    /* Get message object */
+    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_GET_PROPERTIES_REQ, NULL);
+    if(!message)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+      goto bail;
+    }
+
+    /* Prepare message reply */
+    msg_hdr = mmclient_get_msg_hdr();
+    msg_hdr->srvc_id = SRVC_ID_SIM;
+    msg_hdr->msg_id = MSG_ID_SIM_GET_PROPERTIES_REQ;
+    msg_hdr->client_id = dbus_client_state->client_id;
+
+    MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+    ret = mmclient_dbus_send_msg_sync( conn,
+                                       message,
+                                       msg_hdr,
+                                       (void*)(mm_sim_client_info[i].sim_hndl),
+                                       (void*) sim_properties);
+  }
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_register_ind
+===========================================================================*/
+/*!
+@brief
+  Function to register for SIM related indications
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg cb_fn - callback function to listen for SIM related indications
+@arg validity_mask - bitmask to identify the indications caller is
+                     interested in
+@arg user_data - Any information user wants to pass
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_register_ind
+(
+  mmclient_sim_hndl_t                     sim_hndl,
+  mmclient_sim_ind_cb_fn_t                cb_fn,
+  mmclient_sim_properties_validity_mask_t validity_mask,
+  void*                                   user_data
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  int reti = MM_FAILURE;
+
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_sim_register_ind_formatter_t register_ind_formatter;
+
+  VAR_UNUSED(cb_fn);
+  VAR_UNUSED(user_data);
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid && mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    /*Error. No matching SIM handles to release*/
+    return MMCLIENT_FAILURE;
+  }
+
+  MMCLIENT_LOG_MED("%s(): Setting cb function \n", __func__);
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_REGISTER_IND_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_REGISTER_IND_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  /* Todo: need to free this */
+  register_ind_formatter.sim_hndl = (char*) malloc(sizeof(char) * MMCLIENT_MAX_SIM_HNDL_LEN);
+
+  strncpy(register_ind_formatter.sim_hndl, 
+          mm_sim_client_info[i].sim_hndl,
+          MMCLIENT_MAX_SIM_HNDL_LEN);
+  register_ind_formatter.validity_mask = validity_mask;
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*)&register_ind_formatter,
+                                     (void*)&reti );
+
+  if(ret == MM_SUCCESS)
+  {
+    if(reti == MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Register ind succeeded, setting local call back\n", __func__);
+      mm_sim_client_info[i].mmclient_ind_cb_fn = cb_fn;
+      mm_sim_client_info[i].user_data = user_data;
+      return MMCLIENT_SUCCESS;
+    }
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_availability_hdlr
+===========================================================================*/
+/*!
+@brief
+  Function to call the registered client callback function
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg sim_availability
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_availability_hdlr
+(
+  char                        *sim_hndl,
+  mmclient_sim_availability_t sim_availability
+)
+{
+  int i;
+  if (sim_hndl == NULL)
+  {
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       (!strcmp(mm_sim_client_info[i].sim_hndl, sim_hndl)))
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Error. No matching SIM handles to post evt!\n", __func__);
+    goto bail;
+  }
+  else
+  {
+    if(mm_sim_client_info[i].mmclient_cb_func)
+    {
+      MMCLIENT_LOG_MED("%s(): Calling client avail cb function\n", __func__);
+      mm_sim_client_info[i].mmclient_cb_func(sim_availability,
+                                              mm_sim_client_info[i].user_data);
+    }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): No cb function registered for availability ind!\n", __func__);
+      goto bail;
+    }
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_properties_hdlr
+===========================================================================*/
+/*!
+@brief
+  Function to call the registered client callback function for receiving
+  property change events
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+@arg sim_properties
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_properties_hdlr
+(
+  char                        *sim_hndl,
+  mmclient_sim_properties_t   sim_properties
+)
+{
+  int i;
+
+  MMCLIENT_LOG_MED("%s(): In mmclient_sim_properties_hdlr...\n", __func__);
+  MMCLIENT_LOG_MED("%s(): imsi is %s\n", __func__, sim_properties.imsi);
+
+  if (sim_hndl == NULL)
+  {
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       (!strcmp(mm_sim_client_info[i].sim_hndl , sim_hndl)))
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Error. No matching SIM handles to post evt!\n", __func__);
+    goto bail;
+  }
+  else
+  {
+    if(mm_sim_client_info[i].mmclient_ind_cb_fn)
+    {
+      MMCLIENT_LOG_MED("%s(): Calling client properties cb function\n", __func__);
+      mm_sim_client_info[i].mmclient_ind_cb_fn(&sim_properties,
+                                                mm_sim_client_info[i].user_data);
+    }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): No cb function registered for properties ind!\n", __func__);
+      goto bail;
+    }
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+#endif /* FEATURE_DATAOSS_TARGET_MCTM */

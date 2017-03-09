@@ -821,8 +821,9 @@ typedef mmclient_hndl_t mmclient_nw_reg_hndl_t;
 #define MMCLIENT_MNC_LEN            MMCLIENT_MCC_LEN
 #define MMCLIENT_OPERATOR_NAME_LEN  (63)
 #define MMCLIENT_IMSI_LEN           (15)
+#define MMCLIENT_SPN_LEN            (15)
 
-typedef uint32_t mmclinet_nw_reg_validity_mask_t;
+typedef uint32_t mmclient_nw_reg_validity_mask_t;
 
 #define MMCLIENT_NW_REG_MODE_MASK             0x01
 #define MMCLIENT_NW_REG_STATUS_MASK           0x02
@@ -852,16 +853,18 @@ typedef enum
 
 typedef enum
 {
-  MCLIENT_NW_REG_TECH_GSM,
-  MCLIENT_NW_REG_TECH_EDGE,
-  MCLIENT_NW_REG_TECH_UMTS,
-  MCLIENT_NW_REG_TECH_HSPA,
-  MCLIENT_NW_REG_TECH_LTE
+  MMCLIENT_NW_REG_TECH_MIN,
+  MMCLIENT_NW_REG_TECH_GSM = MMCLIENT_NW_REG_TECH_MIN,
+  MMCLIENT_NW_REG_TECH_EDGE,
+  MMCLIENT_NW_REG_TECH_UMTS,
+  MMCLIENT_NW_REG_TECH_HSPA,
+  MMCLIENT_NW_REG_TECH_LTE,
+  MMCLIENT_NW_REG_TECH_MAX = MMCLIENT_NW_REG_TECH_LTE
 } mmclient_nw_reg_tech_t;
 
 typedef uint16_t mmclient_nw_reg_lac_t;
-typedef uint16_t mmclient_nw_reg_cell_id_t;
-typedef uint32_t mmclient_nw_reg_signal_strength_t;
+typedef uint32_t mmclient_nw_reg_cell_id_t;
+typedef int8_t   mmclient_nw_reg_signal_strength_t;
 
 typedef struct
 {
@@ -871,9 +874,9 @@ typedef struct
   mmclient_nw_reg_cell_id_t          cell_id;
   mmclient_nw_reg_tech_t             technology;
   mmclient_nw_reg_signal_strength_t  signal_strength;
-  char                               mcc[MMCLIENT_MCC_LEN];
-  char                               mnc[MMCLIENT_MNC_LEN];
-  char                               operator_name[MMCLIENT_OPERATOR_NAME_LEN];
+  char                               mcc[MMCLIENT_MCC_LEN+1];
+  char                               mnc[MMCLIENT_MNC_LEN+1];
+  char                               operator_name[MMCLIENT_OPERATOR_NAME_LEN+1];
 } mmclient_nw_reg_properties_t;
 
 typedef enum
@@ -885,8 +888,9 @@ typedef enum
 typedef struct
 {
   mmclient_nw_reg_system_sel_pref_t system_sel_pref;
-  char                              mcc[MMCLIENT_MCC_LEN];
-  char                              mnc[MMCLIENT_MNC_LEN];
+  char                              mcc[MMCLIENT_MCC_LEN+1];
+  char                              mnc[MMCLIENT_MNC_LEN+1];
+  mmclient_nw_reg_tech_t            technology;
 } mmclient_nw_reg_register_network_info_t;
 
 typedef uint32_t mmclient_nw_reg_radio_settings_tech_pref_t;
@@ -1017,7 +1021,7 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
 (
   mmclient_nw_reg_hndl_t          nw_reg_hndl,
   mmclient_nw_reg_ind_cb_fn_t     cb_fn,
-  mmclinet_nw_reg_validity_mask_t validity_mask,
+  mmclient_nw_reg_validity_mask_t validity_mask,
   void*                           user_data
 );
 
@@ -1193,6 +1197,69 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   mmclient_nw_reg_radio_settings_t  *radio_settings
 );
 
+/* Attached APIs */
+typedef enum
+{
+  MMCLIENT_ATTACH,
+  MMCLIENT_DETACH
+} mmclient_attach_t;
+
+/*===========================================================================
+  FUNCTION  mmclient_attach_get_status
+===========================================================================*/
+/*!
+@brief
+  Function to get the current network attach status
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl - Network registration handle
+@arg *attach_info - attach information out param
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_attach_get_status
+(
+  mmclient_nad_hndl_t  nad_hndl,
+  mmclient_attach_t    *attach_info
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_attach_set_attach
+===========================================================================*/
+/*!
+@brief
+  Function to initiate attach
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl - Network registration handle
+@arg attach_info - attach information
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_attach_set_attach
+(
+  mmclient_nad_hndl_t  nad_hndl,
+  mmclient_attach_t    attach_info
+);
+
 /*============================================================================
                         SIM MANAGEMENT DEFS
 ============================================================================*/
@@ -1217,7 +1284,11 @@ typedef enum
 typedef enum
 {
   MMCLIENT_SIM_ABSENT,
-  MMCLIENT_SIM_PRESENT
+  MMCLIENT_SIM_PRESENT,
+  MMCLIENT_SIM_LOCKED_OUT,
+  MMCLIENT_SIM_READY,
+  MMCLIENT_SIM_RESETTING,
+  MMCLIENT_SIM_UNKNOWN /* Not one of the above states */
 } mmclient_sim_availability_t;
 
 typedef struct
@@ -1253,6 +1324,21 @@ typedef struct
   char                    pin[MMCLIENT_UIM_PIN_MAX_LEN];
 } mmclient_sim_enter_pin_info_t;
 
+
+typedef uint32_t mmclient_sim_pin_req_mask_t;
+
+#define MMCLIENT_SIM_PIN1_REQ_MASK       0x1
+#define MMCLIENT_SIM_PUK1_REQ_MASK       0x2
+#define MMCLIENT_SIM_UNIV_PIN_REQ_MASK   0x4 /* Universal Pin is required */
+#define MMCLIENT_SIM_UNKNOWN_REQ_MASK    0x8
+
+typedef uint32_t mmclient_sim_pin_type_mask_t;
+
+#define MMCLIENT_SIM_PIN1_LOCKED_MASK       0x1
+#define MMCLIENT_SIM_PIN2_LOCKED_MASK       0x2
+#define MMCLIENT_SIM_UNIV_PIN_LOCKED_MASK   0x4 /* Universal Pin is locked */
+#define MMCLIENT_SIM_HIDDEN_KEY_LOCKED_MASK 0x8
+
 typedef uint32_t mmclient_sim_properties_validity_mask_t;
 
 #define MMCLIENT_SIM_CARD_PRESENT_MASK   0x1
@@ -1261,17 +1347,59 @@ typedef uint32_t mmclient_sim_properties_validity_mask_t;
 #define MMCLIENT_SIM_MNC_MASK            0x8
 #define MMCLIENT_SUB_NUMBERS_MASK        0x10
 #define MMCLIENT_PREF_LANG_MASK          0x20
+/* Not supported yet */
+#define MMCLIENT_SERVICE_PROVIDER_NAME_MASK         0x40
+#define MMCLIENT_SERVICE_NUMS_MASK                  0x80
+#define MMCLIENT_PIN_REQUIRED_MASK                  0x100
+#define MMCLIENT_LOCKED_PINS_MASK                   0x200
+#define MMCLIENT_CARD_IDENTIFIER_MASK               0x400
+#define MMCLIENT_FIXED_DAILING_MASK                 0x800
+#define MMCLIENT_BARRED_DAILING_MASK                0x1000
+#define MMCLIENT_SIM_RETRIES_MASK                   0x2000
+
+#define MMCLIENT_SIM_SUB_NUM_MAX_DIGITS   (20) /* Dialing numbers can be up to 20 digits */
+#define MMCLIENT_SIM_SUB_NUMS_MAX_COUNT   (15) /* Todo: check this: at most 15 subscription numbers */
+#define MMCLIENT_SIM_SRVC_NUM_MAX_DIGITS  (20) /* Dialing numbers can be up to 20 digits */
+#define MMCLIENT_SIM_SRVC_NUMS_MAX_COUNT  (15) /* Todo: check this: at most 15 service numbers */
+#define MMCLIENT_SIM_SPN_LEN              (15)
+#define MMCLIENT_SIM_MAX_PREF_LANG_LEN    (15)
+#define MMCLIENT_SIM_MAX_SRVC_NUM_LEN     (16)
+#define MMCLIENT_SIM_MAX_PINS             (16)
+#define MMCLIENT_SIM_ICCID_LEN            (10)
 
 typedef struct
 {
-  char                                    imsi[MMCLIENT_IMSI_LEN];
-  char                                    mcc[MMCLIENT_MCC_LEN];
-  char                                    mnc[MMCLIENT_MNC_LEN];
-  char                                    *subscription_numbers;
-  uint16_t                                subscription_numbers_len;
-  char                                    *pref_language;
-  uint16_t                                pref_language_len;
+  uint8_t upin_retries;
+  uint8_t upuk_retries;
+  uint8_t pin1_retries;
+  uint8_t puk1_retries;
+  uint8_t pin2_retries;
+  uint8_t puk2_retries;
+} mmclient_sim_retry_pin_info_t;
+
+typedef struct
+{
+  mmclient_sim_availability_t availability;
+  char                        imsi[MMCLIENT_IMSI_LEN+1];
+  char                        mcc[MMCLIENT_MCC_LEN+1];
+  char                        mnc[MMCLIENT_MNC_LEN+1];
+  char                        *subscription_numbers; /* Todo: make this a 2d array */
+  uint16_t                    subscription_numbers_len;
+  char                        *pref_language;
+  uint16_t                    pref_language_len;
 } mmclient_sim_properties_t;
+
+typedef struct
+{
+  mmclient_sim_availability_t availability;
+  char                        *imsi;
+  char                        *mcc;
+  char                        *mnc;
+  char                        *subscription_numbers; /* Todo: make this a 2d array */
+  uint16_t                    subscription_numbers_len;
+  char                        *pref_language;
+  uint16_t                    pref_language_len;
+} mmclient_sim_properties_formatter_t;
 
 typedef void (*mmclient_sim_cb_func_t)
 (

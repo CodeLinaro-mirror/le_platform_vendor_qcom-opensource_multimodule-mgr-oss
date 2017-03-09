@@ -7,7 +7,7 @@ AM_CFLAGS = -Wall \
             -Wno-unused-parameter \
             -Wno-comment \
             -Wno-switch \
-            -pedantic                           # Strict code quality enforcement
+            -std=c99
 
 AM_CFLAGS += -g                                 # Enable debugging
 AM_CFLAGS += -I./../inc                         # Include files
@@ -36,7 +36,9 @@ libmmclient_msg_la_LIBADD = $(requiredlibs) $(DBUS_LIBS)
 libmdmmgr_client_sources = mmclient.c \
                            mmclient_dbus.c \
                            mmclient_nad_hdlr.c \
-                           mmclient_ds_hdlr.c
+                           mmclient_ds_hdlr.c \
+                           mmclient_sim_hdlr.c \
+                           mmclient_nw_reg_hdlr.c
 
 lib_LTLIBRARIES += libmdmmgr_client.la
 libmdmmgr_client_la_CC = @CC@

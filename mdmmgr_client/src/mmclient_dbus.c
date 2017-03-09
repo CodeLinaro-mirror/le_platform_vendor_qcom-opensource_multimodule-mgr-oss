@@ -106,6 +106,24 @@ extern mmclient_status_t mmclient_data_evt_hdlr
   mmclient_data_call_evt_t     evt
 );
 
+extern mmclient_status_t mmclient_sim_availability_hdlr
+(
+  char                        *sim_hndl,
+  mmclient_sim_availability_t sim_availability
+);
+
+extern mmclient_status_t mmclient_sim_properties_hdlr
+(
+  char                      *sim_hndl,
+  mmclient_sim_properties_t sim_properties
+);
+
+extern mmclient_status_t mmclient_nw_reg_properties_hdlr
+(
+  char                         *nw_reg_hndl,
+  mmclient_nw_reg_properties_t nw_reg_properties
+);
+
 pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 #define MMCLIENT_DBUS_LOCK()                                     \
@@ -158,6 +176,30 @@ static int mmclient_dbus_register_signals(DBusError *error)
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
            SIGNAL_DATA_CALL_INFO_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SIM_AVAILABILITY_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SIM_PROPERTIES_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NW_REG_PROPERTIES_IND);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
@@ -363,6 +405,157 @@ bail:
   return result;
 }
 
+/*============================================================================
+  FUNCTION: mmclient_handle_sim_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process SIM signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_sim_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int result = MM_FAILURE;
+
+  sim_cb_availability_params_t sim_availability_params;
+  sim_cb_properties_params_t   sim_properties_params;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  switch (hdr->msg_id)
+  {
+  case MSG_ID_SIM_AVAILABILITY_IND:
+    {
+      MMCLIENT_LOG_MED("%s(): Handling sim availability callback indication!\n", __func__);
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &sim_availability_params, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+
+      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d\n", __func__,
+                         sim_availability_params.sim_hndl,
+                         sim_availability_params.sim_availability);
+
+      if (MMCLIENT_SUCCESS != mmclient_sim_availability_hdlr(sim_availability_params.sim_hndl,
+                                                             sim_availability_params.sim_availability))
+      {
+        MMCLIENT_LOG_ERR("%s(): availability callback invocation failed!\n", __func__);
+        goto bail;
+      }
+    }
+    break;
+
+  case MSG_ID_SIM_PROPERTIES_IND:
+    {
+      MMCLIENT_LOG_ERR("%s(): Handling sim properties callback indication!\n", __func__);
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &sim_properties_params, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+
+      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d imsi:%s\n", __func__,
+                         sim_properties_params.sim_hndl,
+                         sim_properties_params.sim_properties.availability,
+                         sim_properties_params.sim_properties.imsi);
+
+      if (MMCLIENT_SUCCESS != mmclient_sim_properties_hdlr(sim_properties_params.sim_hndl,
+                                                           sim_properties_params.sim_properties))
+      {
+        MMCLIENT_LOG_ERR("%s(): properties callback invocation failed!\n", __func__);
+        goto bail;
+      }
+    }
+    break;
+
+  default:
+    MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+    goto bail;
+  }
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_handle_nw_reg_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process NAD signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_nw_reg_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int result = MM_FAILURE;
+
+  nw_reg_cb_properties_params_t   nw_reg_properties_params;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  switch (hdr->msg_id)
+  {
+  case MSG_ID_NW_REG_PROPERTIES_IND:
+    {
+      MMCLIENT_LOG_ERR("%s(): Handling nw reg properties callback indication!\n", __func__);
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &nw_reg_properties_params, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+
+      MMCLIENT_LOG_MED("%s(): Decoded params: nw_reg_hndl=%s status=%d mcc=%s\n", __func__,
+                         nw_reg_properties_params.nw_reg_hndl,
+                         nw_reg_properties_params.nw_reg_properties.status,
+                         nw_reg_properties_params.nw_reg_properties.mcc);
+
+      if (MMCLIENT_SUCCESS != mmclient_nw_reg_properties_hdlr(nw_reg_properties_params.nw_reg_hndl,
+                                                              nw_reg_properties_params.nw_reg_properties))
+      {
+        MMCLIENT_LOG_ERR("%s(): properties callback invocation failed!\n", __func__);
+        goto bail;
+      }
+    }
+    break;
+
+  default:
+    MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+    goto bail;
+  }
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+}
 
 /*============================================================================
   FUNCTION: mmclient_dbus_msg_filter
@@ -465,6 +658,31 @@ static DBusHandlerResult mmclient_dbus_msg_filter
       }
 
       break; /* SRVC_ID_DATA_CALL */
+
+    case SRVC_ID_SIM:
+      {
+        if (MM_SUCCESS != mmclient_handle_sim_indications(conn, message,
+                                                          signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass SIM signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_SIM */
+
+    case SRVC_ID_NW_REG:
+      {
+        if (MM_SUCCESS != mmclient_handle_nw_reg_indications(conn, message,
+                                                             signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass Nw Reg signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_NW_REG */
+
     }
 
     dbus_error_free(&err);
