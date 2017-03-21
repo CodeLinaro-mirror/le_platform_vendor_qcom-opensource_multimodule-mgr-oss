@@ -208,7 +208,7 @@ typedef enum
 #define METHOD_ATTACH_GET_STATUS                "mmclient_attach_get_status"
 #define METHOD_ATTACH_SET_ATTACH                "mmclient_attach_set_attach"
 
-#define METHOD_BW_IND_REG                       "mmclient_bandwitdth_register"
+#define METHOD_BW_IND_REG                       "mmclient_bandwidth_register"
 #define METHOD_BW_QUERY                         "mmclient_bandwidth_query"
 #define SIGNAL_BW_IND                           "mmclient_bandwidth_ind"
 

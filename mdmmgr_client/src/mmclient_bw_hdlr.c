@@ -207,13 +207,13 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
     goto bail;
   }
 
-  if(cb_params->evt != MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV && cb_params->evt != MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV)
+  if(cb_params->evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || cb_params->evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
   {
     MMCLIENT_LOG_ERR("%s(): Received invalid event [%d] !\n", __func__, cb_params->evt);
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): callabck invoked for NAD [%s] evt [%d]!\n", __func__, (char *)cb_params->nad_hndl, cb_params->evt);
+  MMCLIENT_LOG_MED("%s(): callback invoked for NAD [%s] evt [%d]!\n", __func__, (char *)cb_params->nad_hndl, cb_params->evt);
 
   bw_list_entry = mmclient_lookup_bw_hndl((char *) cb_params->nad_hndl);
   if(!bw_list_entry)
@@ -223,7 +223,8 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
   }
 
   /* Invoke callback registered with the associated NAD handle */
-  bw_list_entry->cb(&(cb_params->ind_cb), bw_list_entry->user_data);
+  if(bw_list_entry->cb)
+    bw_list_entry->cb(cb_params->evt, &(cb_params->ind_cb), bw_list_entry->user_data);
 
   result = MMCLIENT_SUCCESS;
 
@@ -234,8 +235,9 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
 
 mmclient_status_t mmclient_bandwidth_register_ind
 (
-  mmclient_nad_hndl_t     nad_hndl,
-  mmclient_bw_cb_info_t  *bw_cb
+  mmclient_nad_hndl_t      nad_hndl,
+  mmclient_bw_ind_events_t evt,
+  mmclient_bw_cb_info_t   *bw_cb
 )
 {
   int i,ret = MMCLIENT_FAILURE;
@@ -245,10 +247,19 @@ mmclient_status_t mmclient_bandwidth_register_ind
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+  int bytes = 0;
+  mmclient_bw_query_t          bw_query;
+  memset(&bw_query, 0, sizeof(bw_query));
 
   if(!bw_cb)
   {
     MMCLIENT_LOG_ERR("%s(): client did not pass cb_info for NAD!\n", __func__);
+    goto bail;
+  }
+
+  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid event!\n", __func__);
     goto bail;
   }
 
@@ -271,15 +282,27 @@ mmclient_status_t mmclient_bandwidth_register_ind
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_BW_REG;
-  msg_hdr->msg_id = MSG_ID_BANDWIDTH_IND_REG_REQ;
+  msg_hdr->srvc_id    = SRVC_ID_BW_REG;
+  msg_hdr->msg_id     = MSG_ID_BANDWIDTH_IND_REG_REQ;
+  msg_hdr->client_id  = dbus_client_state->client_id;
 
   MMCLIENT_LOG_MED("%s(): Registering for BW indication for NAD handle %s!\n", __func__, (char *)nad_hndl);
+
+  bytes = snprintf((char *)bw_query.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  bw_query.evt = evt;
 
   rc = mmclient_dbus_send_msg_sync(conn,
                                    message,
                                    msg_hdr,
-                                   (void*)nad_hndl,
+                                   (void*)&bw_query,
                                    (void*)&reti);
 
   if(rc != MM_SUCCESS)
@@ -332,6 +355,7 @@ mmclient_status_t mmclient_bandwidth_query
   DBusConnection              *conn = NULL;
   mmclient_bw_query_t          bw_query;
   mmclient_bw_ind_container_t  bw_resp;
+  memset(&bw_query, 0, sizeof(bw_query));
 
   if(!nad_hndl)
   {
@@ -339,7 +363,7 @@ mmclient_status_t mmclient_bandwidth_query
     goto bail;
   }
 
-  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV)
+  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
   {
     MMCLIENT_LOG_ERR("%s(): client did not pass valid event %d!\n", __func__, evt);
     goto bail;
@@ -366,6 +390,7 @@ mmclient_status_t mmclient_bandwidth_query
 
   msg_hdr->srvc_id = SRVC_ID_BW_REG;
   msg_hdr->msg_id = MSG_ID_BANDWIDTH_QUERY_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
 
   MMCLIENT_LOG_MED("%s(): Querying for BW evts for NAD handle %s!\n", __func__, (char *)nad_hndl);
 

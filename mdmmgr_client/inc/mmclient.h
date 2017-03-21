@@ -780,15 +780,30 @@ typedef enum mmclient_bw_ind_events_e {
   MMCLIENT_BW_INVALID_IND_EV,
   MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV,
   MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV,
+  MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV,
   MMCLIENT_BW_MAX_IND_EV
 } mmclient_bw_ind_events_t;
 
 typedef struct
 {
-  uint32_t  downlink_rate;
   uint32_t  uplink_rate;
   uint32_t  queue_size;
   uint32_t  confidence_level;
+}mmclient_bw_ul_ind_info_t;
+
+typedef struct
+{
+  uint32_t  downlink_rate;
+  uint32_t  confidence_level;
+}mmclient_bw_dl_ind_info_t;
+
+
+typedef struct
+{
+  uint8_t                    ul_info_valid;
+  mmclient_bw_ul_ind_info_t  ul_info;
+  uint8_t                    dl_info_valid;
+  mmclient_bw_dl_ind_info_t  dl_info;
 } mmclient_bw_ind_t;
 
 typedef struct
@@ -812,6 +827,7 @@ typedef struct
 
 typedef void (*mmclient_bw_ind_cb_func_t)
 (
+  mmclient_bw_ind_events_t  evt,
   mmclient_bw_ind_info_t *info,
   void *user_data
 );
@@ -819,14 +835,14 @@ typedef void (*mmclient_bw_ind_cb_func_t)
 typedef struct
 {
   mmclient_bw_ind_cb_func_t  cb;
-  mmclient_bw_ind_info_t     info;
   void                       *user_data;
 } mmclient_bw_cb_info_t;
 
 mmclient_status_t mmclient_bandwidth_register_ind
 (
-  mmclient_nad_hndl_t    nad_hndl,
-  mmclient_bw_cb_info_t  *bw_cb
+  mmclient_nad_hndl_t      nad_hndl,
+  mmclient_bw_ind_events_t evt,
+  mmclient_bw_cb_info_t   *bw_cb
 );
 
 mmclient_status_t mmclient_bandwidth_query

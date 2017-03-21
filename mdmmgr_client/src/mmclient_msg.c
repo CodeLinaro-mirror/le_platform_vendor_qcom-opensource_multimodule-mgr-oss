@@ -3590,39 +3590,48 @@ static int mmclient_process_bandwidth_srvc_msgs
   switch(msg_id)
   {
     case MSG_ID_BANDWIDTH_IND_REG_REQ:
+    case MSG_ID_BANDWIDTH_QUERY_REQ:
     {
-      if (TYPE_ENCODE == enc_type)
-      {
-        nad_hndl = (unsigned char*) data;
-        MMCLIENT_LOG_MED("%s(): Requesting BW ind reg for NAD handle: %s\n", __func__, nad_hndl);
-        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
+        if(TYPE_ENCODE == enc_type)
         {
-          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
-                      __func__, SRVC_ID_BW_REG, msg_id);
-          goto bail;
-        }
+          unsigned char *msg_data = NULL;
+          bw_query = *((mmclient_bw_query_t*) data);
+          memcpy(buffer, &bw_query, sizeof(mmclient_bw_query_t));
+          msg_data = buffer;
 
-      }
-      else if(TYPE_DECODE == enc_type)
-      {
-        /* DBus low-level library does not provide a good mechanism to send void pointers
-        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
-        if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(args))
-        {
-          dbus_message_iter_get_basic(args, &nad_hndl);
-        }
-        else
-        {
-          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
-          goto bail;
-        }
+          if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                  msg_data,
+                                                                  sizeof(mmclient_bw_query_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
 
-        strncpy((char *) data, (char *)nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
-        MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (unsigned char*) data);
-      }
+        } /* TYPE_ENCODE */
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload = NULL;
+          if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                  &msg_payload,
+                                                                  sizeof(mmclient_bw_query_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          bw_query = *((mmclient_bw_query_t *)msg_payload);
+
+          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
+                                                                       bw_query.nad_hndl,
+                                                                       bw_query.evt);
+          /* Copy the content locally */
+          *((mmclient_bw_query_t*)data) = bw_query;
+
+        } /* TYPE_DECODE */
+
     }
 
-      break; /* case MSG_ID_BANDWIDTH_IND_REG_REQ */
+      break; /* case MSG_ID_BANDWIDTH_QUERY_REQ || MSG_ID_BANDWIDTH_IND_REG_REQ*/
 
     case MSG_ID_BANDWIDTH_IND_REG_RESP:
     {
@@ -3700,48 +3709,7 @@ static int mmclient_process_bandwidth_srvc_msgs
       }
       break; /*case MSG_ID_BANDWIDTH_QUERY_RESP || case MSG_ID_BANDWIDTH_THROUGHPUT_IND */
 
-    case MSG_ID_BANDWIDTH_QUERY_REQ:
-    {
-        if(TYPE_ENCODE == enc_type)
-        {
-          unsigned char *msg_data = NULL;
-          bw_query = *((mmclient_bw_query_t*) data);
-          memcpy(buffer, &bw_query, sizeof(mmclient_bw_query_t));
-          msg_data = buffer;
 
-          if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
-                                                                  msg_data,
-                                                                  sizeof(mmclient_bw_query_t)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
-            goto bail;
-          }
-
-        } /* TYPE_ENCODE */
-        else if(TYPE_DECODE == enc_type)
-        {
-          unsigned char *msg_payload = NULL;
-          if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                  &msg_payload,
-                                                                  sizeof(mmclient_bw_query_t)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
-            goto bail;
-          }
-
-          bw_query = *((mmclient_bw_query_t *)msg_payload);
-
-          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
-                                                                       bw_query.nad_hndl,
-                                                                       bw_query.evt);
-          /* Copy the content locally */
-          *((mmclient_bw_query_t*)data) = bw_query;
-
-        } /* TYPE_DECODE */
-
-    }
-
-      break; /* case MSG_ID_BANDWIDTH_QUERY_REQ */
 
     default:
       MMCLIENT_LOG_ERR("%s(): Unrecognized msg id %d!", __func__, msg_id);
