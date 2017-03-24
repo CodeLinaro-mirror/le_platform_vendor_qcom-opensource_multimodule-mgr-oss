@@ -114,6 +114,7 @@ typedef enum
   MSG_ID_NW_REG_GET_OPERATOR_RESP,
   MSG_ID_NW_REG_SCAN_OPERATORS_REQ,
   MSG_ID_NW_REG_SCAN_OPERATORS_RESP,
+  MSG_ID_NW_REG_SCAN_OPERATORS_IND,
   MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ,
   MSG_ID_NW_REG_GET_RADIO_SETTINGS_RESP,
   MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ,
@@ -191,6 +192,7 @@ typedef enum
 #define METHOD_NW_REG_GET_RADIO_SETTINGS        "mmclient_nw_reg_get_radio_settings"
 #define METHOD_NW_REG_SET_RADIO_SETTINGS        "mmclient_nw_reg_set_radio_settings"
 #define SIGNAL_NW_REG_PROPERTIES_IND            "mmclient_nw_reg_properties_ind"
+#define SIGNAL_NW_REG_SCAN_OPERATORS_IND        "mmclient_nw_reg_scan_operators_ind"
 
 #define METHOD_SIM_GET_SRVC_HNDL                "mmclient_sim_get_srvc_hndl"
 #define METHOD_SIM_RELEASE_SRVC_HNDL            "mmclient_sim_release_srvc_hndl"
@@ -298,6 +300,12 @@ typedef struct
 
 typedef struct
 {
+  char                                nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  mmclient_nw_reg_scanned_operators_t nw_reg_scanned_operators;
+} nw_reg_cb_scan_operators_params_t;
+
+typedef struct
+{
   char                        sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
   mmclient_sim_availability_t sim_availability;
 } sim_cb_availability_params_t;
@@ -341,26 +349,50 @@ typedef struct
   char                                    sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
 }mmclient_sim_register_ind_t;
 
-/* SIM Register Ind Params Formatter - uses char* instead of char[] */
 typedef struct
 {
-  char                                    *sim_hndl;
-  mmclient_sim_properties_validity_mask_t validity_mask;
-}mmclient_sim_register_ind_formatter_t;
+  mmclient_sim_enter_pin_info_t  enter_pin_info;
+  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_enter_pin_params_t;
 
-/* Attach Params - uses char* instead of char[] */
+typedef struct
+{
+  mmclient_sim_change_pin_info_t change_pin_info;
+  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_change_pin_params_t;
+
+typedef struct
+{
+  mmclient_sim_reset_pin_info_t  reset_pin_info;
+  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_reset_pin_params_t;
+
+typedef struct
+{
+  mmclient_sim_lock_pin_info_t   lock_pin_info;
+  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_pin_protection_params_t;
+
+/* Attach Params */
 typedef struct
 {
   mmclient_attach_t  attach_info;
   char               nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
 }mmclient_attach_info_params_t;
 
-/* Attach Params Formatter - uses char* instead of char[] */
+/* NW Reg Register Network Params */
 typedef struct
 {
-  char              *nad_hndl;
-  mmclient_attach_t  attach_info;
-}mmclient_attach_info_formatter_t;
+  mmclient_nw_reg_register_network_info_t register_info;
+  char                                    nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+}mmclient_nw_reg_register_params_t;
+
+/* NW Reg Set Radio Settings Params */
+typedef struct
+{
+  mmclient_nw_reg_radio_settings_t radio_settings;
+  char                             nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+}mmclient_nw_reg_radio_settings_params_t;
 
 /* NW Reg Register Ind Params */
 typedef struct
@@ -368,14 +400,6 @@ typedef struct
   mmclient_nw_reg_validity_mask_t validity_mask;
   char                            nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
 }mmclient_nw_reg_register_ind_t;
-
-/* SIM Register Ind Params Formatter - uses char* instead of char[] */
-typedef struct
-{
-  char                            *nw_reg_hndl;
-  mmclient_nw_reg_validity_mask_t validity_mask;
-}mmclient_nw_reg_register_ind_formatter_t;
-
 
 /*============================================================================
                          GLOBAL DECLARATIONS

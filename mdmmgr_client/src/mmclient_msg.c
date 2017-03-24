@@ -77,8 +77,10 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_NW_REG_GET_OPERATOR_REQ,       METHOD_NW_REG_GET_OPERATOR },
   { MSG_ID_NW_REG_SCAN_OPERATORS_REQ,     METHOD_NW_REG_SCAN_OPERATORS },
   { MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ, METHOD_NW_REG_GET_RADIO_SETTINGS },
+  { MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ, METHOD_NW_REG_SET_RADIO_SETTINGS },
   { MSG_ID_NW_REG_REGISTER_IND_REQ,       METHOD_NW_REG_PROPERTIES_REGISTER_IND },
   { MSG_ID_NW_REG_PROPERTIES_IND,         SIGNAL_NW_REG_PROPERTIES_IND },
+  { MSG_ID_NW_REG_SCAN_OPERATORS_IND,     SIGNAL_NW_REG_SCAN_OPERATORS_IND },
   { MSG_ID_SIM_GET_SRVC_HNDL_REQ,         METHOD_SIM_GET_SRVC_HNDL },
   { MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ,     METHOD_SIM_RELEASE_SRVC_HNDL },
   { MSG_ID_SIM_ENTER_PIN_REQ,             METHOD_SIM_ENTER_PIN },
@@ -340,7 +342,7 @@ static int mmclient_process_nad_srvc_msgs
         num_nads = *((uint32_t*) data);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &num_nads))
         {
-          MMCLIENT_LOG_ERR("%s(): failed to encode response message for NAD service msg_id [%d]!",
+          MMCLIENT_LOG_ERR("%s(): failed to encode response message for NAD service msg_id [%d]!\n",
                          __func__, MSG_ID_NAD_GET_NUM_NAD_INSTANCES_RESP);
           goto bail;
         }
@@ -691,7 +693,7 @@ static int mmclient_process_data_srvc_msgs
 
   if (MSG_ID_INVALID == msg_id || !args || !data)
   {
-    MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
   }
 
@@ -865,7 +867,7 @@ static int mmclient_process_data_srvc_msgs
                          /* There should be no more data after this in the iterator */
                          if (dbus_message_iter_has_next(iter_struct_ptr))
                          {
-                            MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                            MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!\n", __func__);
                             goto bail;
                          }
                        }
@@ -1168,7 +1170,7 @@ static int mmclient_process_data_srvc_msgs
                      /* There should be no more data after this in the iterator */
                      if (dbus_message_iter_has_next(&iter_struct))
                      {
-                       MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
+                       MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!\n", __func__);
                        goto bail;
                      }
                    }
@@ -1928,23 +1930,29 @@ static int mmclient_process_sim_srvc_msgs
   int rc = MM_FAILURE;
   char *nad_hndl = NULL;
   char *sim_hndl = NULL;
-  mmclient_sim_register_ind_t register_ind_params;
-  mmclient_sim_register_ind_formatter_t register_ind_formatter;
-  mmclient_sim_properties_formatter_t sim_props;
-  mmclient_sim_properties_t sim_props_params;
-  uint16_t enter_pin_resp  = MM_FAILURE;
-  uint16_t change_pin_resp = MM_FAILURE;
-  uint16_t reset_pin_resp  = MM_FAILURE;
-  mmclient_sim_enter_pin_info_t  enter_pin_info;
-  mmclient_sim_change_pin_info_t change_pin_info;
-  mmclient_sim_reset_pin_info_t  reset_pin_info;
-  mmclient_status_t sim_rel_status;
-  mmclient_status_t sim_reg_status;
-  sim_cb_availability_t sim_cb_avail;
-  sim_cb_properties_t   sim_cb_props;
+  mmclient_status_t sim_rel_status; /* release sim hndl status*/
+  mmclient_status_t sim_reg_status; /* register ind status */
+  mmclient_sim_register_ind_t          register_ind_params;
+  mmclient_sim_properties_t            sim_props;
+  mmclient_sim_enter_pin_params_t      enter_pin_params;
+  mmclient_sim_change_pin_params_t     change_pin_params;
+  mmclient_sim_reset_pin_params_t      reset_pin_params;
+  mmclient_sim_pin_protection_params_t pin_protection_params;
+  mmclient_status_t enter_pin_status; 
+  mmclient_status_t reset_pin_status;
+  mmclient_status_t change_pin_status;
+  mmclient_status_t pin_protection_status;
   sim_cb_availability_params_t sim_cb_avail_params;
   sim_cb_properties_params_t sim_cb_props_params;
-  unsigned char buffer[sizeof(sim_cb_properties_params_t)];
+  /* Todo: use a common buffer */
+  unsigned char buffer_reg_ind[sizeof(mmclient_sim_register_ind_t)];
+  unsigned char buffer_avail_ind[sizeof(sim_cb_availability_params_t)];
+  unsigned char buffer_prop_ind[sizeof(sim_cb_properties_params_t)];
+  unsigned char buffer_props[sizeof(mmclient_sim_properties_t)];
+  unsigned char buffer_enter_pin[sizeof(mmclient_sim_enter_pin_params_t)];
+  unsigned char buffer_change_pin[sizeof(mmclient_sim_change_pin_params_t)];
+  unsigned char buffer_reset_pin[sizeof(mmclient_sim_reset_pin_params_t)];
+  unsigned char buffer_pin_protection[sizeof(mmclient_sim_pin_protection_params_t)];
 
   DBusMessageIter iter_struct;
   DBusMessageIter sub_iter_struct;
@@ -2097,13 +2105,42 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
+          memcpy(buffer_enter_pin, data, sizeof(mmclient_sim_enter_pin_params_t));
+          msg_data = buffer_enter_pin;
 
-
-        }
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_enter_pin_params_t))) 
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            goto bail; 
+          }
+          
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_sim_enter_pin_params_t)))
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail; 
+          }
 
-        }
+          enter_pin_params = *((mmclient_sim_enter_pin_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s pin=%s pin_len=%d pin_type=%d",
+                           __func__,
+                           enter_pin_params.sim_hndl,
+                           enter_pin_params.enter_pin_info.pin,
+                           enter_pin_params.enter_pin_info.pin_len,
+                           enter_pin_params.enter_pin_info.type);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_enter_pin_params_t*) data ) = enter_pin_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_ENTER_PIN_REQ */
@@ -2112,12 +2149,29 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          enter_pin_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &enter_pin_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_SIM, msg_id);
+            goto bail;
+          }
+        } /* Type encode*/
 
-        }
-        else if(TYPE_DECODE == enc_type)
+        if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &enter_pin_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
-        }
+          *( (mmclient_status_t*) data) = enter_pin_status;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_ENTER_PIN_RESP */
@@ -2126,12 +2180,44 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
+          memcpy(buffer_change_pin, data, sizeof(mmclient_sim_change_pin_params_t));
+          msg_data = buffer_change_pin;
 
-        }
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_change_pin_params_t))) 
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            goto bail; 
+          }
+          
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_sim_change_pin_params_t)))
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail; 
+          }
 
-        }
+          change_pin_params = *((mmclient_sim_change_pin_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s old_pin=%s old_pin_len=%d "
+                           "new_pin=%s new_pin_len=%d pin_type=%d", __func__,
+                           change_pin_params.sim_hndl,
+                           change_pin_params.change_pin_info.old_pin,
+                           change_pin_params.change_pin_info.old_pin_len,
+                           change_pin_params.change_pin_info.new_pin,
+                           change_pin_params.change_pin_info.new_pin_len,
+                           change_pin_params.change_pin_info.type);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_change_pin_params_t*) data ) = change_pin_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_CHANGE_PIN_REQ */
@@ -2140,12 +2226,29 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          change_pin_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &change_pin_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_SIM, msg_id);
+            goto bail;
+          }
+        } /* Type encode*/
 
-        }
-        else if(TYPE_DECODE == enc_type)
+        if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &change_pin_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
-        }
+          *( (mmclient_status_t*) data) = change_pin_status;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_CHANGE_PIN_RESP */
@@ -2154,12 +2257,44 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
+          memcpy(buffer_reset_pin, data, sizeof(mmclient_sim_reset_pin_params_t));
+          msg_data = buffer_reset_pin;
 
-        }
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_reset_pin_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_sim_reset_pin_params_t)))
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail; 
+          }
 
-        }
+          reset_pin_params = *((mmclient_sim_reset_pin_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s puk=%s puk_len=%d "
+                           "new_pin=%s new_pin_len=%d pin_type=%d", __func__,
+                           reset_pin_params.sim_hndl,
+                           reset_pin_params.reset_pin_info.puk,
+                           reset_pin_params.reset_pin_info.puk_len,
+                           reset_pin_params.reset_pin_info.new_pin,
+                           reset_pin_params.reset_pin_info.new_pin_len,
+                           reset_pin_params.reset_pin_info.type);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_reset_pin_params_t*) data ) = reset_pin_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_RESET_PIN_REQ */
@@ -2168,12 +2303,29 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          reset_pin_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &reset_pin_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_SIM, msg_id);
+            goto bail;
+          }
+        } /* Type encode*/
 
-        }
-        else if(TYPE_DECODE == enc_type)
+        if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &reset_pin_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
-        }
+          *( (mmclient_status_t*) data) = reset_pin_status;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_RESET_PIN_RESP */
@@ -2182,12 +2334,43 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
+          memcpy(buffer_pin_protection, data, sizeof(mmclient_sim_pin_protection_params_t));
+          msg_data = buffer_pin_protection;
 
-        }
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_pin_protection_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail; 
+          }
+
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_sim_pin_protection_params_t)))
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail; 
+          }
 
-        }
+          pin_protection_params = *((mmclient_sim_pin_protection_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s pin=%s pin_len=%d "
+                           "pin_operation=%d pin_type=%d", __func__,
+                           pin_protection_params.sim_hndl,
+                           pin_protection_params.lock_pin_info.pin,
+                           pin_protection_params.lock_pin_info.pin_len,
+                           pin_protection_params.lock_pin_info.pin_operation,
+                           pin_protection_params.lock_pin_info.type);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_pin_protection_params_t*) data ) = pin_protection_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_SET_PIN_PROTECTION_REQ */
@@ -2196,12 +2379,29 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          pin_protection_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &pin_protection_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_SIM, msg_id);
+            goto bail;
+          }
+        } /* Type encode*/
 
-        }
-        else if(TYPE_DECODE == enc_type)
+        if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &pin_protection_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
-        }
+          *( (mmclient_status_t*) data) = pin_protection_status;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_SET_PIN_PROTECTION_RESP */
@@ -2244,110 +2444,43 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          sim_props = *((mmclient_sim_properties_formatter_t*) data);
+          unsigned char *msg_data;
 
-          /* open the struct for appending*/
-          if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
-          {
-             MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
-                              __func__, SRVC_ID_SIM, msg_id);
-             goto bail;
-          }
+          memcpy(buffer_props, data, sizeof(mmclient_sim_properties_t));
+          msg_data = buffer_props;
 
-           /* availability */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(sim_props.availability)))
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_properties_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to encode imsi for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
             goto bail;
           }
-
-          /* imsi string */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(sim_props.imsi)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode imsi for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
-          }
-
-          /* mcc string */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(sim_props.mcc)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mcc for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
-          }
-
-          /* mnc string */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING, &(sim_props.mnc)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mnc for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
-          }
-
-          /* close the struct container*/
-          dbus_message_iter_close_container(args, &iter_struct);
-
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
-          if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_sim_properties_t)))
           {
-            dbus_message_iter_recurse(args, &iter_struct);
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
 
-            if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-            {
-              /* Read Availability */
-              dbus_message_iter_get_basic(&iter_struct, &(sim_props.availability));
-              dbus_message_iter_next(&iter_struct);
+          sim_props = *((mmclient_sim_properties_t*) msg_payload);
 
-              if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&iter_struct))
-              {
-                /* Read IMSI */
-                dbus_message_iter_get_basic(&iter_struct, &(sim_props.imsi));
-                dbus_message_iter_next(&iter_struct);
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: avail:%d imsi=%s mcc=%s mnc=%s iccid=%s",
+                            __func__,
+                            sim_props.availability,
+                            sim_props.imsi,
+                            sim_props.mcc,
+                            sim_props.mnc,
+                            sim_props.iccid);
 
-                /* Read MCC */
-                if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&iter_struct))
-                {
-                  dbus_message_iter_get_basic(&iter_struct, &(sim_props.mcc));
-                  dbus_message_iter_next(&iter_struct);
-
-                  /* Read MNC */
-                  if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&iter_struct))
-                  {
-                    dbus_message_iter_get_basic(&iter_struct, &(sim_props.mnc));
-
-                    /* There should be no more data after this in the iterator */
-                    if (dbus_message_iter_has_next(&iter_struct))
-                    {
-                      MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
-                      goto bail;
-                    }
-                  } /* Read MNC info */
-                } /* Read MCC info */
-              } /* Read IMSI info */
-            } /* Read Availability */
-          } /* Read sim_properties_info struct */
+          /* Copy the content locally */
+          *( (mmclient_sim_properties_t*) data ) = sim_props;
         } /* Type decode*/
-
-        MMCLIENT_LOG_ERR("%s(): About to copy props: avail: %d imsi=%s mcc=%s mnc=%s", __func__,
-                         sim_props.availability, sim_props.imsi,
-                         sim_props.mcc, sim_props.mnc);
-
-        sim_props_params.availability = sim_props.availability;
-        strncpy(sim_props_params.imsi, sim_props.imsi, MMCLIENT_IMSI_LEN+1);
-        strncpy(sim_props_params.mcc, sim_props.mcc, MMCLIENT_MCC_LEN+1);
-        strncpy(sim_props_params.mnc, sim_props.mnc, MMCLIENT_MNC_LEN+1);
-
-        MMCLIENT_LOG_ERR("%s(): Copied to param struct: avail:%d imsi=%s mcc=%s mnc=%s", __func__,
-                         sim_props_params.availability, sim_props_params.imsi,
-                         sim_props_params.mcc, sim_props_params.mnc);
-
-        /* Copy the content locally */
-        *( (mmclient_sim_properties_t*) data ) = sim_props_params;
-
       }
 
       break; /* case MSG_ID_SIM_GET_PROPERTIES_RESP */
@@ -2356,77 +2489,40 @@ static int mmclient_process_sim_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          register_ind_formatter = *((mmclient_sim_register_ind_formatter_t*) data);
-          /* open the struct for appending*/
-          if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
-          }
+          unsigned char *msg_data;
+          memcpy(buffer_reg_ind, data, sizeof(mmclient_sim_register_ind_t));
+          msg_data = buffer_reg_ind;
 
-          /* SIM Handle */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(register_ind_formatter.sim_hndl)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode SIM handle for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_register_ind_t))) 
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            goto bail; 
           }
-
-          /* Validity Mask */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(register_ind_formatter.validity_mask)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode validity mask for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_SIM, msg_id);
-            goto bail;
-          }
-
-          /* close the struct container*/
-          dbus_message_iter_close_container(args, &iter_struct);
-        }
+          
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
-          /* DBus low-level library does not provide a good mechanism to send void pointers
-          as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
-          if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
-          {
-            dbus_message_iter_recurse(args, &iter_struct);
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_sim_register_ind_t)))
+          { 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail; 
+          }
 
-            if((DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(&iter_struct)))
-            {
-              dbus_message_iter_get_basic(&iter_struct, &(register_ind_formatter.sim_hndl));
-              dbus_message_iter_next(&iter_struct);
+          register_ind_params = *((mmclient_sim_register_ind_t*) msg_payload);
 
-              if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-              {
-                dbus_message_iter_get_basic(&iter_struct, &(register_ind_formatter.validity_mask));
-                dbus_message_iter_next(&iter_struct);
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s validity_mask:%d\n",
+                           __func__,
+                           register_ind_params.sim_hndl,
+                           register_ind_params.validity_mask);
 
-                /* There should be no more data after this in the iterator */
-                if (dbus_message_iter_has_next(&iter_struct))
-                {
-                   MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
-                   goto bail;
-                }
-              } /* validity mask */
-            } /* sim hndl*/
-          } /* decode */
-        }
-        else
-        {
-          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
-          goto bail;
-        }
-
-        strncpy(register_ind_params.sim_hndl,
-                register_ind_formatter.sim_hndl,
-                MMCLIENT_MAX_SIM_HNDL_LEN);
-
-        register_ind_params.validity_mask = register_ind_formatter.validity_mask;
-
-        /* Copy the content locally */
-        *((mmclient_sim_register_ind_t*)data) = register_ind_params;
-
+          /* Copy the content locally */
+          *( (mmclient_sim_register_ind_t*) data ) = register_ind_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_SIM_REGISTER_IND_REQ */
@@ -2466,66 +2562,40 @@ static int mmclient_process_sim_srvc_msgs
     {
       if (TYPE_ENCODE == enc_type)
       {
+        unsigned char *msg_data;
+        memcpy(buffer_avail_ind, data, sizeof(sim_cb_availability_params_t));
+        msg_data = buffer_avail_ind;
 
-        sim_cb_avail = *((sim_cb_availability_t*)data);
-        /* open the struct for appending*/
-        if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
-                      __func__, SRVC_ID_SIM, msg_id);
-          goto bail;
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                 msg_data,
+                                                                 sizeof(sim_cb_availability_params_t))) 
+        { 
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+          goto bail; 
         }
 
-        /* SIM Handle*/
-        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(sim_cb_avail.sim_hndl)))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to encode SIM handle for srvc_id [%d]:msg_id [%d]!\n",
-                      __func__, SRVC_ID_SIM, msg_id);
-          goto bail;
-        }
-
-        /* Availability */
-        if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32 , &(sim_cb_avail.sim_availability)))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to encode SIM availability for srvc_id [%d]:msg_id [%d]!\n",
-                      __func__, SRVC_ID_SIM, msg_id);
-          goto bail;
-        }
-
-        /* close the struct container*/
-        dbus_message_iter_close_container(args, &iter_struct);
-
-      }
+      } /* Type encode*/
       else if(TYPE_DECODE == enc_type)
       {
-        if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
-        {
-           dbus_message_iter_recurse(args, &iter_struct);
+        unsigned char *msg_payload;
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                 &msg_payload, 
+                                                                 sizeof(sim_cb_availability_params_t)))
+        { 
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+          goto bail; 
+        }
 
-           if((DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(&iter_struct)))
-           {
-             dbus_message_iter_get_basic(&iter_struct, &(sim_cb_avail.sim_hndl));
-             dbus_message_iter_next(&iter_struct);
+        sim_cb_avail_params = *((sim_cb_availability_params_t*) msg_payload);
 
-             if((DBUS_TYPE_UINT32  == dbus_message_iter_get_arg_type(&iter_struct)))
-             {
-               dbus_message_iter_get_basic(&iter_struct, &(sim_cb_avail.sim_availability));
-               dbus_message_iter_next(&iter_struct);
+        MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s avail:%d\n",
+                         __func__,
+                         sim_cb_avail_params.sim_hndl,
+                         sim_cb_avail_params.sim_availability);
 
-               /* There should be no more data after this in the iterator */
-               if (dbus_message_iter_has_next(&iter_struct))
-               {
-                 MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
-                 goto bail;
-               }
-             }
-           }
-         }
-         strncpy(sim_cb_avail_params.sim_hndl, sim_cb_avail.sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-         sim_cb_avail_params.sim_availability = sim_cb_avail.sim_availability;
-         *((sim_cb_availability_params_t*)data) = sim_cb_avail_params;
-
-       }
+        /* Copy the content locally */
+        *( (sim_cb_availability_params_t*) data ) = sim_cb_avail_params;
+      } /* Type decode*/
     }
 
     break; /* case MSG_ID_SIM_AVAILABILITY_IND */
@@ -2535,8 +2605,8 @@ static int mmclient_process_sim_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           unsigned char *msg_data;
-          memcpy(buffer, data, sizeof(sim_cb_properties_params_t));
-          msg_data = buffer;
+          memcpy(buffer_prop_ind, data, sizeof(sim_cb_properties_params_t));
+          msg_data = buffer_prop_ind;
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
@@ -2560,7 +2630,7 @@ static int mmclient_process_sim_srvc_msgs
 
           sim_cb_props_params = *((sim_cb_properties_params_t*) msg_payload);
 
-          MMCLIENT_LOG_ERR("%s(): Decoded param struct: sim_hndl=%s avail:%d imsi=%s mcc=%s mnc=%s",
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s avail:%d imsi=%s mcc=%s mnc=%s",
                            __func__,
                            sim_cb_props_params.sim_hndl,
                            sim_cb_props_params.sim_properties.availability,
@@ -2600,23 +2670,34 @@ static int mmclient_process_nw_reg_srvc_msgs
   void                  *data
 )
 {
+  uint32_t i;
   int rc = MM_FAILURE;
   char *nad_hndl = NULL;
   char *nw_reg_hndl = NULL;
-  mmclient_nw_reg_register_ind_t         register_ind_params;
-  mmclient_nw_reg_properties_t           nw_reg_props_params;
-  mmclient_nw_reg_radio_settings_t       nw_reg_radio_settings;
-  mmclient_attach_info_params_t          attach_params;
-  mmclient_attach_info_formatter_t       attach_formatter;
+  mmclient_nw_reg_register_ind_t          register_ind_params;
+  mmclient_nw_reg_register_params_t       nw_reg_register_params;
+  mmclient_nw_reg_properties_t            nw_reg_props;
+  mmclient_nw_reg_radio_settings_t        nw_reg_radio_settings;
+  mmclient_nw_reg_radio_settings_params_t nw_reg_radio_settings_params;
+  mmclient_attach_info_params_t           attach_params;
   mmclient_status_t nw_reg_rel_status;
-  mmclient_status_t nw_reg_reg_status;
+  mmclient_status_t nw_reg_reg_ind_status;
+  mmclient_status_t nw_reg_register_status;
+  mmclient_status_t nw_reg_set_radio_settings_status;
+  mmclient_status_t nw_reg_scan_status;
   mmclient_status_t attach_res;
   mmclient_attach_t attach_info;
-  nw_reg_cb_properties_params_t nw_reg_cb_props_params;
+  nw_reg_cb_properties_params_t     nw_reg_cb_props_params;
+  nw_reg_cb_scan_operators_params_t nw_reg_cb_scan_params;
   /*Todo: use a common buffer */
   unsigned char buffer_reg_ind[sizeof(mmclient_nw_reg_register_ind_t)];
+  unsigned char buffer_attach[sizeof(mmclient_attach_info_params_t)];
+  unsigned char buffer_reg_nw[sizeof(mmclient_nw_reg_register_params_t)];
+  unsigned char buffer_radio_settings[sizeof(mmclient_nw_reg_radio_settings_params_t)];
   unsigned char buffer_nw_reg_cb_ind[sizeof(nw_reg_cb_properties_params_t)];
+  unsigned char buffer_nw_reg_scan_cb_ind[sizeof(nw_reg_cb_scan_operators_params_t)];
   unsigned char buffer_props[sizeof(mmclient_nw_reg_properties_t)];
+  unsigned char buffer_scan[sizeof(mmclient_nw_reg_scanned_operators_t)];
 
   DBusMessageIter iter_struct;
 
@@ -2744,8 +2825,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
         }
-
-        if (TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
           if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
           {
@@ -2830,35 +2910,67 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          nw_reg_props_params = *((mmclient_nw_reg_properties_t*) msg_payload);
+          nw_reg_props = *((mmclient_nw_reg_properties_t*) msg_payload);
 
-          MMCLIENT_LOG_ERR("%s(): Decoded param struct: status:%d mcc=%s mnc=%s cell_id=%d sig=%d",
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: status:%d mcc=%s mnc=%s cell_id=%d sig=%d",
                            __func__,
-                           nw_reg_props_params.status,
-                           nw_reg_props_params.mcc,
-                           nw_reg_props_params.mnc,
-                           nw_reg_props_params.cell_id,
-                           nw_reg_props_params.signal_strength);
+                           nw_reg_props.status,
+                           nw_reg_props.mcc,
+                           nw_reg_props.mnc,
+                           nw_reg_props.cell_id,
+                           nw_reg_props.signal_strength);
 
           /* Copy the content locally */
-          *( (mmclient_nw_reg_properties_t*) data ) = nw_reg_props_params;
+          *( (mmclient_nw_reg_properties_t*) data ) = nw_reg_props;
         } /* Type decode*/
 
       }
 
-      break; /* case MSG_ID_SIM_GET_PROPERTIES_RESP */
-             /* case MSG_ID_SIM_GET_OPERATOR_RESP (same case) */
+      break; /* case MSG_ID_NW_REG_GET_PROPERTIES_RESP */
+             /* case MSG_ID_NW_REG_GET_OPERATOR_RESP (same case) */
 
     case MSG_ID_NW_REG_REGISTER_NETWORK_REQ:
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
 
-        }
+          memcpy(buffer_reg_nw, data, sizeof(mmclient_nw_reg_register_params_t));
+          msg_data = buffer_reg_nw;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_nw_reg_register_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_nw_reg_register_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
 
-        }
+          nw_reg_register_params = *((mmclient_nw_reg_register_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: nw_reg_hndl:%s mcc=%s mnc=%s "
+                           "sys_sel_pref=%d tech=%d\n",
+                           __func__,
+                           nw_reg_register_params.nw_reg_hndl,
+                           nw_reg_register_params.register_info.mcc,
+                           nw_reg_register_params.register_info.mnc,
+                           nw_reg_register_params.register_info.system_sel_pref,
+                           nw_reg_register_params.register_info.technology);
+
+          /* Copy the content locally */
+          *( (mmclient_nw_reg_register_params_t*) data ) = nw_reg_register_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_NW_REG_REGISTER_NETWORK_REQ */
@@ -2867,11 +2979,27 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-
+          nw_reg_register_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nw_reg_register_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                        __func__, SRVC_ID_NW_REG, msg_id);
+            goto bail;
+          }
         }
         else if(TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &nw_reg_register_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
+          *( (mmclient_status_t*) data) = nw_reg_register_status;
         }
       }
 
@@ -2881,11 +3009,33 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-
+          nw_reg_hndl = (char*)data;
+          MMCLIENT_LOG_MED("%s(): Requesting nw reg scan with NW Reg hndl %s\n",
+                           __func__, nw_reg_hndl);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_NW_REG, msg_id);
+            goto bail;
+          }
         }
         else if(TYPE_DECODE == enc_type)
         {
+          /* DBus low-level library does not provide a good mechanism to send void pointers
+          as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+          if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &nw_reg_hndl);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+            goto bail;
+          }
 
+          MMCLIENT_LOG_MED("%s(): NW Reg handle to perform network scan with: %s\n",
+                           __func__, nw_reg_hndl);
+          strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
       }
 
@@ -2895,11 +3045,27 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-
+          nw_reg_scan_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nw_reg_scan_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                        __func__, SRVC_ID_NW_REG, msg_id);
+            goto bail;
+          }
         }
-        else if(TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &nw_reg_scan_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
+          *( (mmclient_status_t*) data) = nw_reg_scan_status;
         }
       }
 
@@ -2945,98 +3111,42 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          nw_reg_radio_settings = *((mmclient_nw_reg_radio_settings_t*) data);
+          unsigned char *msg_data;
+          memcpy(buffer_radio_settings, data, sizeof(mmclient_nw_reg_radio_settings_params_t));
+          msg_data = buffer_radio_settings;
 
-          /* open the struct for appending*/
-          if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t))) 
           {
-             MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
-                              __func__, SRVC_ID_NW_REG, msg_id);
-             goto bail;
-          }
-
-          /* validity mask */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(nw_reg_radio_settings.validity_mask)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mode for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
             goto bail;
           }
-
-          /* tech_pref */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(nw_reg_radio_settings.tech_pref)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mode for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
-            goto bail;
-          }
-
-          /* gsm_band */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(nw_reg_radio_settings.gsm_band)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mode for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
-            goto bail;
-          }
-
-          /* umts_band */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(nw_reg_radio_settings.umts_band)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode mode for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
-            goto bail;
-          }
-
-          /* close the struct container*/
-          dbus_message_iter_close_container(args, &iter_struct);
 
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
-          if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t)))
           {
-            dbus_message_iter_recurse(args, &iter_struct);
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail;
+          }
 
-            if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-            {
-              /* Read validity mask */
-              dbus_message_iter_get_basic(&iter_struct, &(nw_reg_radio_settings.validity_mask));
-              dbus_message_iter_next(&iter_struct);
+          nw_reg_radio_settings_params = *((mmclient_nw_reg_radio_settings_params_t*) msg_payload);
 
-              if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-              {
-                /* Read tech pref */
-                dbus_message_iter_get_basic(&iter_struct, &(nw_reg_radio_settings.tech_pref));
-                dbus_message_iter_next(&iter_struct);
+          MMCLIENT_LOG_ERR("%s(): Decoded param struct: validity_mask:0x%x "
+                           "gsm_band=0x%x umts_band=0x%x tech_pref=%d\n", __func__,
+                           nw_reg_radio_settings_params.radio_settings.validity_mask,
+                           nw_reg_radio_settings_params.radio_settings.gsm_band,
+                           nw_reg_radio_settings_params.radio_settings.umts_band,
+                           nw_reg_radio_settings_params.radio_settings.tech_pref);
 
-                if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-                {
-                  /* Read gsm band */
-                  dbus_message_iter_get_basic(&iter_struct, &(nw_reg_radio_settings.gsm_band));
-                  dbus_message_iter_next(&iter_struct);
-
-                  if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-                  {
-                    /* Read umts band */
-                    dbus_message_iter_get_basic(&iter_struct, &(nw_reg_radio_settings.umts_band));
-                    dbus_message_iter_next(&iter_struct);
-
-                     /* There should be no more data after this in the iterator */
-                     if (dbus_message_iter_has_next(&iter_struct))
-                     {
-                       MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
-                       goto bail;
-                     }
-                   } /* Read umts_band */
-                 } /* Read gsm_band */
-               } /* Read tech pref */
-             } /* Read validity mask */
-           } /* Read nw reg radio settings struct */
-
-          *( (mmclient_nw_reg_radio_settings_t*) data ) = nw_reg_radio_settings;
-
+          /* Copy the content locally */
+          *( (mmclient_nw_reg_radio_settings_t*) data ) = nw_reg_radio_settings_params.radio_settings;
         } /* Type decode*/
-
       }
 
       break; /* case MSG_ID_NW_REG_GET_RADIO_SETTINGS_RESP */
@@ -3045,12 +3155,43 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
+          unsigned char *msg_data;
+          memcpy(buffer_radio_settings, data, sizeof(mmclient_nw_reg_radio_settings_params_t));
+          msg_data = buffer_radio_settings;
 
-        }
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t))) 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            goto bail;
+          }
+
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail;
+          }
 
-        }
+          nw_reg_radio_settings_params = *((mmclient_nw_reg_radio_settings_params_t*) msg_payload);
+
+          MMCLIENT_LOG_ERR("%s(): Decoded param struct: nw_reg_hndl=%s validity_mask:0x%x "
+                           "gsm_band=0x%x umts_band=0x%x tech_pref=%d\n", __func__,
+                           nw_reg_radio_settings_params.nw_reg_hndl,
+                           nw_reg_radio_settings_params.radio_settings.validity_mask,
+                           nw_reg_radio_settings_params.radio_settings.gsm_band,
+                           nw_reg_radio_settings_params.radio_settings.umts_band,
+                           nw_reg_radio_settings_params.radio_settings.tech_pref);
+
+          /* Copy the content locally */
+          *( (mmclient_nw_reg_radio_settings_params_t*) data ) = nw_reg_radio_settings_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ */
@@ -3059,11 +3200,27 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-
+          nw_reg_set_radio_settings_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nw_reg_set_radio_settings_status))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                        __func__, SRVC_ID_NW_REG, msg_id);
+            goto bail;
+          }
         }
-        else if(TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
+          if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &nw_reg_set_radio_settings_status);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+            goto bail;
+          }
 
+          *( (mmclient_status_t*) data) = nw_reg_set_radio_settings_status;
         }
       }
 
@@ -3099,7 +3256,7 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           register_ind_params = *((mmclient_nw_reg_register_ind_t*) msg_payload);
 
-          MMCLIENT_LOG_ERR("%s(): Decoded param struct: nw_reg_hndl=%s validity_mask:0x%x", __func__,
+          MMCLIENT_LOG_ERR("%s(): Decoded param struct: nw_reg_hndl=%s validity_mask:0x%x\n", __func__,
                            register_ind_params.nw_reg_hndl,
                            register_ind_params.validity_mask);
 
@@ -3115,20 +3272,19 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          nw_reg_reg_status = *((mmclient_status_t*) data);
-          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nw_reg_reg_status))
+          nw_reg_reg_ind_status = *((mmclient_status_t*) data);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nw_reg_reg_ind_status))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
                         __func__, SRVC_ID_NW_REG, msg_id);
             goto bail;
           }
         }
-
-        if (TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
           if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
           {
-            dbus_message_iter_get_basic(args, &nw_reg_reg_status);
+            dbus_message_iter_get_basic(args, &nw_reg_reg_ind_status);
           }
           else
           {
@@ -3136,7 +3292,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          *( (mmclient_status_t*) data) = nw_reg_reg_status;
+          *( (mmclient_status_t*) data) = nw_reg_reg_ind_status;
         }
 
       }
@@ -3147,7 +3303,7 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          nad_hndl = *((mmclient_nad_hndl_t*) data);
+          nad_hndl = (char*) data;
 
            /* NAD Handle */
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &(nad_hndl)))
@@ -3195,8 +3351,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
         }
-
-        if (TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
           if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(args))
           {
@@ -3220,76 +3375,39 @@ static int mmclient_process_nw_reg_srvc_msgs
       {
         if (TYPE_ENCODE == enc_type)
         {
-          attach_formatter = *((mmclient_attach_info_formatter_t*) data);
-          /* open the struct for appending*/
-          if(!dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct))
+          unsigned char *msg_data;
+          memcpy(buffer_attach, data, sizeof(mmclient_attach_info_params_t));
+          msg_data = buffer_attach;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_attach_info_params_t))) 
           {
-            MMCLIENT_LOG_ERR("%s(): failed to open container srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
             goto bail;
           }
 
-          /* NAD Handle */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_STRING , &(attach_formatter.nad_hndl)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode NAD handle for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
-            goto bail;
-          }
-
-          /* Attach Info */
-          if (!dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT32, &(attach_formatter.attach_info)))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to encode attach info for srvc_id [%d]:msg_id [%d]!\n",
-                        __func__, SRVC_ID_NW_REG, msg_id);
-            goto bail;
-          }
-
-          /* close the struct container*/
-          dbus_message_iter_close_container(args, &iter_struct);
-
-        }
+        } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
-          /* DBus low-level library does not provide a good mechanism to send void pointers
-          as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
-          if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(args))
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload, 
+                                                                   sizeof(mmclient_attach_info_params_t)))
           {
-            dbus_message_iter_recurse(args, &iter_struct);
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            goto bail;
+          }
 
-            if((DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(&iter_struct)))
-            {
-              dbus_message_iter_get_basic(&iter_struct, &(attach_formatter.nad_hndl));
-              dbus_message_iter_next(&iter_struct);
+          attach_params = *((mmclient_attach_info_params_t*) msg_payload);
 
-              if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(&iter_struct))
-              {
-                dbus_message_iter_get_basic(&iter_struct, &(attach_formatter.attach_info));
-                dbus_message_iter_next(&iter_struct);
+          MMCLIENT_LOG_ERR("%s(): Decoded param struct: nad_hndl=%s attach_info=%d\n", __func__,
+                           attach_params.nad_hndl,
+                           attach_params.attach_info);
 
-                /* There should be no more data after this in the iterator */
-                if (dbus_message_iter_has_next(&iter_struct))
-                {
-                   MMCLIENT_LOG_ERR("%s(): unexpected message in the iterator!", __func__);
-                   goto bail;
-                }
-              } /* attach_info */
-            } /* nad_hndl */
-          } /* decode */
-        }
-        else
-        {
-          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
-          goto bail;
-        }
-
-        strncpy(attach_params.nad_hndl, attach_formatter.nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
-
-        attach_params.attach_info = attach_formatter.attach_info;
-
-        /* Copy the content locally */
-        *((mmclient_attach_info_params_t*)data) = attach_params;
-
+          /* Copy the content locally */
+          *( (mmclient_attach_info_params_t*) data ) = attach_params;
+        } /* Type decode*/
       }
 
       break; /* case MSG_ID_ATTACH_SET_ATTACH_REQ */
@@ -3306,8 +3424,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
         }
-
-        if (TYPE_DECODE == enc_type)
+        else if (TYPE_DECODE == enc_type)
         {
           if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
           {
@@ -3357,12 +3474,14 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           nw_reg_cb_props_params = *((nw_reg_cb_properties_params_t*) msg_payload);
 
-          MMCLIENT_LOG_ERR("%s(): Decoded param struct: nw_reg_hndl=%s status:%d mcc=%s mnc=%s cell_id=%d",
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: nw_reg_hndl=%s status:%d mcc=%s mnc=%s "
+                           "lac=%d cell_id=%d\n",
                            __func__,
                            nw_reg_cb_props_params.nw_reg_hndl,
                            nw_reg_cb_props_params.nw_reg_properties.status,
                            nw_reg_cb_props_params.nw_reg_properties.mcc,
                            nw_reg_cb_props_params.nw_reg_properties.mnc,
+                           nw_reg_cb_props_params.nw_reg_properties.lac,
                            nw_reg_cb_props_params.nw_reg_properties.cell_id);
 
           /* Copy the content locally */
@@ -3370,7 +3489,65 @@ static int mmclient_process_nw_reg_srvc_msgs
         } /* Type decode*/
       }
 
-      break; /* case MSG_ID_SIM_PROPERTIES_IND */
+      break; /* case MSG_ID_NW_REG_PROPERTIES_IND */
+
+    case MSG_ID_NW_REG_SCAN_OPERATORS_IND:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+
+          memcpy(buffer_nw_reg_scan_cb_ind, data, sizeof(nw_reg_cb_scan_operators_params_t));
+          msg_data = buffer_nw_reg_scan_cb_ind;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(nw_reg_cb_scan_operators_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(nw_reg_cb_scan_operators_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          nw_reg_cb_scan_params = *((nw_reg_cb_scan_operators_params_t*) msg_payload);
+
+          if (nw_reg_cb_scan_params.nw_reg_scanned_operators.num_operators > 0)
+          {
+            MMCLIENT_LOG_MED("%s(): Decoded param struct:"
+                             " nw_reg_hndl=%s num_operators=%d status[0]=%d"
+                             " mcc[0]=%s mnc[0]=%s name[0]=[%s]\n",
+                             __func__,
+                             nw_reg_cb_scan_params.nw_reg_hndl,
+                             nw_reg_cb_scan_params.nw_reg_scanned_operators.num_operators,
+                             nw_reg_cb_scan_params.nw_reg_scanned_operators.operators[0].status,
+                             nw_reg_cb_scan_params.nw_reg_scanned_operators.operators[0].mcc,
+                             nw_reg_cb_scan_params.nw_reg_scanned_operators.operators[0].mnc,
+                             nw_reg_cb_scan_params.nw_reg_scanned_operators.operators[0].operator_name);
+          }
+          else
+          {
+            MMCLIENT_LOG_MED("%s(): Decoded param struct: nw_reg_hndl=%s num_operators=0\n", 
+                           __func__,
+                           nw_reg_cb_scan_params.nw_reg_hndl);
+          }
+
+          /* Copy the content locally */
+          *( (nw_reg_cb_scan_operators_params_t*) data ) = nw_reg_cb_scan_params;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_NW_REG_SCAN_OPERATORS_IND */
 
     } /* switch (msg_id) */
 
@@ -3663,7 +3840,7 @@ int mmclient_dbus_encode_hdr
   int rc = MM_FAILURE;
   DBusMessageIter iter_struct;
 
-  if (!args && !msg_hdr)
+  if (!args || !msg_hdr)
   {
     goto bail;
   }
@@ -3709,7 +3886,7 @@ mmclient_msg_hdr_t* mmclient_dbus_decode_hdr
   mmclient_msg_hdr_t* msg_hdr = NULL;
   DBusMessageIter iter_struct;
 
-  if (!iter && !msg)
+  if (!iter || !msg)
   {
     MMCLIENT_LOG_ERR("%s(): invalid arguments!\n", __func__);
     goto bail;
@@ -3972,7 +4149,7 @@ int mmclient_dbus_encode_msg
     break;
 
   default:
-    MMCLIENT_LOG_ERR("%s(): unknown srvc_id [%d]", __func__, srvc_id);
+    MMCLIENT_LOG_ERR("%s(): unknown srvc_id [%d]\n", __func__, srvc_id);
     goto bail;
   }
 
@@ -4086,7 +4263,7 @@ int mmclient_dbus_decode_msg
     break;
 
   default:
-    MMCLIENT_LOG_ERR("%s(): unknown srvc_id [%d]", __func__, srvc_id);
+    MMCLIENT_LOG_ERR("%s(): unknown srvc_id [%d]\n", __func__, srvc_id);
     goto bail;
   }
 
@@ -4144,7 +4321,7 @@ int mmclient_dbus_send_msg
 
   if (!dbus_connection_send(conn, msg, NULL))
   {
-    MMCLIENT_LOG_ERR("%s(): failed to send reply message!", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to send reply message!\n", __func__);
     goto bail;
   }
 
@@ -4182,7 +4359,7 @@ int mmclient_dbus_send_msg_sync
   DBusMessage        *reply_msg;
   DBusError          err;
 
-  if (!conn && !hdr && !msg)
+  if (!conn || !hdr || !msg)
   {
     MMCLIENT_LOG_ERR("%s(): invalid input params!\n", __func__);
     return rc;
@@ -4277,11 +4454,13 @@ int mmclient_dbus_send_signal
   DBusError error;
   DBusMessageIter sig_iter;
 
-  if (!hdr || !data || !msg)
+  if (!conn || !hdr || !data || !msg)
   {
     MMCLIENT_LOG_ERR("%s(): invalid input params!\n", __func__);
     return rc;
   }
+
+  MMCLIENT_LOG_LOW("%s(): dbus send signal invoked.\n", __func__);
 
   dbus_error_init(&error);
 
@@ -4303,7 +4482,7 @@ int mmclient_dbus_send_signal
 
   if (!dbus_connection_send(conn, msg, NULL))
   {
-    MMCLIENT_LOG_ERR("%s(): failed to send reply message!", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to send reply message!\n", __func__);
     goto bail;
   }
 

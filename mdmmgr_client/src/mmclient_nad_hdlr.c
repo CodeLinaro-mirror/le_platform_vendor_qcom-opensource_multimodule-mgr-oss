@@ -539,8 +539,9 @@ mmclient_status_t mmclient_get_nad_status
 
   if (*nad_status == MMCLIENT_NAD_STATUS_UNKNOWN)
   {
-    MMCLIENT_LOG_ERR("%s(): could not obtain NAD status from server!\n", __func__);
-    goto bail;
+    MMCLIENT_LOG_ERR("%s(): NAD status failed on server or "
+                     "status is unknown on server!\n", __func__);
+    /* Todo: if server fails, should we still return success? */
   }
 
   rc = MMCLIENT_SUCCESS;

@@ -101,6 +101,12 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   MMCLIENT_LOG_ERR("%s(): Running mmclient_sim_get_srvc_hndl\n", __func__);
 
+  if(!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
   for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
   {
     if(!mm_sim_client_info[i].valid)
@@ -111,64 +117,62 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   {
     /*Error. No more SIM handles*/
     MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
-    return NULL;
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
 
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
 
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_GET_SRVC_HNDL_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_GET_SRVC_HNDL_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
 
-    /* Prepare message header */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_SIM;
-    msg_hdr->msg_id = MSG_ID_SIM_GET_SRVC_HNDL_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_GET_SRVC_HNDL_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
 
-    /*mmclient_lookup_nad_info(nh)*/
+  /*mmclient_lookup_nad_info(nh)*/
 
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*) nad_hndl,
-                                      (void*)&sim_hndl);
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) nad_hndl,
+                                    (void*)&sim_hndl);
 
-    if(ret == MM_SUCCESS)
-    {
-      mm_sim_client_info[i].valid = MM_TRUE;
-      mm_sim_client_info[i].mmclient_cb_func = cb;
-      mm_sim_client_info[i].user_data = user_data;
-      snprintf(mm_sim_client_info[i].sim_hndl,
-               MMCLIENT_MAX_SIM_HNDL_LEN,
-               sim_hndl);
-      mm_sim_client_info[i].st_hndl = (mmclient_sim_hndl_t) mm_sim_client_info[i].sim_hndl;
+  if(ret == MM_SUCCESS)
+  {
+    mm_sim_client_info[i].valid = MM_TRUE;
+    mm_sim_client_info[i].mmclient_cb_func = cb;
+    mm_sim_client_info[i].user_data = user_data;
+    snprintf(mm_sim_client_info[i].sim_hndl,
+             MMCLIENT_MAX_SIM_HNDL_LEN,
+             sim_hndl);
+    mm_sim_client_info[i].st_hndl = (mmclient_sim_hndl_t) mm_sim_client_info[i].sim_hndl;
 
-      MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
-                       __func__,
-                       mm_sim_client_info[i].st_hndl,
-                       mm_sim_client_info[i].sim_hndl,
-                       i);
+    MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
+                     __func__,
+                     mm_sim_client_info[i].st_hndl,
+                     mm_sim_client_info[i].sim_hndl,
+                     i);
 
-      return (mm_sim_client_info[i].st_hndl);
-    }
+    return (mm_sim_client_info[i].st_hndl);
   }
 
 bail:
@@ -208,6 +212,12 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  if(!sim_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
   for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
   {
     if(mm_sim_client_info[i].valid &&
@@ -219,52 +229,50 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   {
     /*Error. No matching SIM handles to release*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
-    return MMCLIENT_FAILURE;
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message header */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_SIM;
-    msg_hdr->msg_id = MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg( conn,
-                                  message,
-                                  msg_hdr,
-                                  TYPE_ENCODE,
-                                  (void*)&(mm_sim_client_info[i].sim_hndl));
-
-    /*Call function to release SIM handle
-    /Rel_data_srvc_handle never fails*/
-    mm_sim_client_info[i].valid = MM_FALSE;
-    mm_sim_client_info[i].st_hndl = NULL;
-    mm_sim_client_info[i].mmclient_cb_func = NULL;
-    mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
-    mm_sim_client_info[i].user_data = NULL;
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg( conn,
+                                message,
+                                msg_hdr,
+                                TYPE_ENCODE,
+                                (void*)&(mm_sim_client_info[i].sim_hndl));
+
+  /*Call function to release SIM handle
+  /Rel_data_srvc_handle never fails*/
+  mm_sim_client_info[i].valid = MM_FALSE;
+  mm_sim_client_info[i].st_hndl = NULL;
+  mm_sim_client_info[i].mmclient_cb_func = NULL;
+  mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
+  mm_sim_client_info[i].user_data = NULL;
 
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
@@ -301,10 +309,86 @@ mmclient_status_t mmclient_sim_enter_pin
   mmclient_sim_enter_pin_info_t *enter_pin_info
 )
 {
-  VAR_UNUSED(sim_hndl);
-  VAR_UNUSED(enter_pin_info);
+  int i;
+  int ret = MM_FAILURE;
+  int reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_sim_enter_pin_params_t enter_pin_params;
 
-  return MMCLIENT_SUCCESS;
+  if(!sim_hndl || !enter_pin_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Max SIM handles reached!\n", __func__);
+        goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_ENTER_PIN_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_ENTER_PIN_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(enter_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(enter_pin_params.enter_pin_info), enter_pin_info, sizeof(mmclient_sim_enter_pin_info_t));
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*) &enter_pin_params,
+                                     (void*) &reti);
+ 
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  if(reti == MM_SUCCESS)
+  {
+    return MMCLIENT_SUCCESS;
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -335,10 +419,85 @@ mmclient_status_t mmclient_sim_change_pin
   mmclient_sim_change_pin_info_t *change_pin_info
 )
 {
-  VAR_UNUSED(sim_hndl);
-  VAR_UNUSED(change_pin_info);
+  int i;
+  int ret, reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_sim_change_pin_params_t change_pin_params;
 
-  return MMCLIENT_SUCCESS;
+  if(!sim_hndl || !change_pin_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Max SIM handles reached!\n", __func__);
+        goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_CHANGE_PIN_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_CHANGE_PIN_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(change_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(change_pin_params.change_pin_info), change_pin_info, sizeof(mmclient_sim_change_pin_info_t));
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*)&change_pin_params,
+                                     (void*)&reti);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  if(reti == MM_SUCCESS)
+  {
+    return MMCLIENT_SUCCESS;
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -369,10 +528,86 @@ mmclient_status_t mmclient_sim_reset_pin
   mmclient_sim_reset_pin_info_t *reset_pin_info
 )
 {
-  VAR_UNUSED(sim_hndl);
-  VAR_UNUSED(reset_pin_info);
+  int i;
+  int ret, reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_sim_reset_pin_params_t reset_pin_params;
 
-  return MMCLIENT_SUCCESS;
+  if(!sim_hndl || !reset_pin_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Max SIM handles reached!\n", __func__);
+        goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_RESET_PIN_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_RESET_PIN_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(reset_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(reset_pin_params.reset_pin_info), reset_pin_info, sizeof(mmclient_sim_reset_pin_info_t));
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*)&reset_pin_params,
+                                     (void*)&reti);
+ 
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  if(reti == MM_SUCCESS)
+  {
+    return MMCLIENT_SUCCESS;
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -403,10 +638,93 @@ mmclient_status_t mmclient_sim_set_pin_protection
   mmclient_sim_lock_pin_info_t *lock_pin_info
 )
 {
-  VAR_UNUSED(sim_hndl);
-  VAR_UNUSED(lock_pin_info);
+  int i;
+  int ret, reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_sim_pin_protection_params_t pin_protection_params;
 
-  return MMCLIENT_SUCCESS;
+  if(!sim_hndl || !lock_pin_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  /* Check if pin type is supported by the modem */
+  if (lock_pin_info->type > UIM_PIN_ID_HIDDEN_KEY)
+  {
+    MMCLIENT_LOG_ERR("%s(): Unsupported pin_type: %d\n",
+                     __func__, lock_pin_info->type);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+       mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Max SIM handles reached!\n", __func__);
+        goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_SET_PIN_PROTECTION_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_SET_PIN_PROTECTION_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(pin_protection_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(pin_protection_params.lock_pin_info), lock_pin_info, sizeof(mmclient_sim_lock_pin_info_t));
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*)&pin_protection_params,
+                                     (void*)&reti);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  if(reti == MM_SUCCESS)
+  {
+    return MMCLIENT_SUCCESS;
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -444,18 +762,18 @@ mmclient_status_t mmclient_sim_get_properties
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  if(!sim_hndl || !sim_properties)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
   for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
   {
     if(mm_sim_client_info[i].valid &&
         mm_sim_client_info[i].st_hndl == sim_hndl)
       break;
   }
-
-  MMCLIENT_LOG_LOW("%s(): Addr compare: st_hndl=%p compared to sim_hndl=%p\n", __func__, 
-                   mm_sim_client_info[i].st_hndl, sim_hndl);
-
-  MMCLIENT_LOG_LOW("%s(): Value compare: st_hndl=%s compared to sim_hndl=%s\n", __func__, 
-                   (char*) mm_sim_client_info[i].st_hndl, (char*) sim_hndl);
 
   if(i == MMCLIENT_MAX_SIM_CLIENT)
   {
@@ -554,10 +872,13 @@ mmclient_status_t mmclient_sim_register_ind
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_sim_register_ind_formatter_t register_ind_formatter;
+  mmclient_sim_register_ind_t register_ind_params;
 
-  VAR_UNUSED(cb_fn);
-  VAR_UNUSED(user_data);
+  if(!sim_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
 
   for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
   {
@@ -570,8 +891,6 @@ mmclient_status_t mmclient_sim_register_ind
     /*Error. No matching SIM handles to release*/
     return MMCLIENT_FAILURE;
   }
-
-  MMCLIENT_LOG_MED("%s(): Setting cb function \n", __func__);
 
   dbus_client_state = mmclient_get_connection_state();
   if (!dbus_client_state)
@@ -601,18 +920,15 @@ mmclient_status_t mmclient_sim_register_ind
   msg_hdr->msg_id = MSG_ID_SIM_REGISTER_IND_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  /* Todo: need to free this */
-  register_ind_formatter.sim_hndl = (char*) malloc(sizeof(char) * MMCLIENT_MAX_SIM_HNDL_LEN);
-
-  strncpy(register_ind_formatter.sim_hndl, 
+  strncpy(register_ind_params.sim_hndl, 
           mm_sim_client_info[i].sim_hndl,
           MMCLIENT_MAX_SIM_HNDL_LEN);
-  register_ind_formatter.validity_mask = validity_mask;
+  register_ind_params.validity_mask = validity_mask;
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
                                      msg_hdr,
-                                     (void*)&register_ind_formatter,
+                                     (void*)&register_ind_params,
                                      (void*)&reti );
 
   if(ret == MM_SUCCESS)

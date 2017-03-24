@@ -40,9 +40,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mmclient_dbus.h"
 #define VAR_UNUSED(X) (void)(X)
 
-#define NW_STUB 0
-#define NW_STUB_REG 0
-
 typedef uint8_t boolean;
 #define MM_FALSE 0
 #define MM_TRUE 1
@@ -55,6 +52,8 @@ typedef struct
   mmclient_nw_reg_hndl_t       st_hndl;
   mmclient_nw_reg_ind_cb_fn_t  mmclient_cb_func;
   void                         *user_data;
+  mmclient_nw_reg_scan_cb_fn_t mmclient_scan_cb_func;
+  void                         *scan_user_data;
   char                         nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
 } mmclient_nw_reg_client_info_t;
 
@@ -99,10 +98,10 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
 
   MMCLIENT_LOG_ERR("%s(): Running mmclient_nw_reg_get_srvc_hndl\n", __func__);
 
-  if (NW_STUB)
+  if(!nad_hndl)
   {
-    char *nw_reg_hndl = "nw_reg_hndlX";
-    return (mmclient_nw_reg_hndl_t) nw_reg_hndl;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
@@ -115,64 +114,60 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
   {
     /*Error. No more NW Reg handles*/
     MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
-    return NULL;
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_SRVC_HNDL_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message header */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_GET_SRVC_HNDL_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    /*mmclient_lookup_nad_info(nh)*/
-
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*) nad_hndl,
-                                      (void*)&nw_reg_hndl);
-
-    if(ret == MM_SUCCESS)
-    {
-      mm_nw_reg_client_info[i].valid = MM_TRUE;
-      mm_nw_reg_client_info[i].user_data = user_data;
-      snprintf(mm_nw_reg_client_info[i].nw_reg_hndl,
-               MMCLIENT_MAX_NW_REG_HNDL_LEN,
-               nw_reg_hndl);
-      mm_nw_reg_client_info[i].st_hndl = (mmclient_nw_reg_hndl_t) mm_nw_reg_client_info[i].nw_reg_hndl;
-
-      MMCLIENT_LOG_MED("%s(): Returning store handle %p for NW_REG handle %s index %d!\n", __func__,
-                       mm_nw_reg_client_info[i].st_hndl,
-                       mm_nw_reg_client_info[i].nw_reg_hndl,
-                       i);
-
-      return mm_nw_reg_client_info[i].st_hndl;
-    }
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
 
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+ 
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_SRVC_HNDL_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+ 
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_GET_SRVC_HNDL_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+ 
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) nad_hndl,
+                                    (void*)&nw_reg_hndl);
+ 
+  if(ret == MM_SUCCESS)
+  {
+    mm_nw_reg_client_info[i].valid = MM_TRUE;
+    mm_nw_reg_client_info[i].user_data = user_data;
+    snprintf(mm_nw_reg_client_info[i].nw_reg_hndl,
+             MMCLIENT_MAX_NW_REG_HNDL_LEN,
+             nw_reg_hndl);
+    mm_nw_reg_client_info[i].st_hndl = (mmclient_nw_reg_hndl_t) mm_nw_reg_client_info[i].nw_reg_hndl;
+ 
+    MMCLIENT_LOG_MED("%s(): Returning store handle %p for NW_REG handle %s index %d!\n", __func__,
+                     mm_nw_reg_client_info[i].st_hndl,
+                     mm_nw_reg_client_info[i].nw_reg_hndl,
+                     i);
+ 
+    return mm_nw_reg_client_info[i].st_hndl;
+  }
+ 
 bail:
   return NULL;
 
@@ -210,9 +205,10 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
-  if (NW_STUB)
+  if(!nw_reg_hndl)
   {
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
@@ -226,50 +222,48 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   {
     /*Error. No matching NW Reg handles to release*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
-    return MMCLIENT_FAILURE;
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message header */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg( conn,
-                                  message,
-                                  msg_hdr,
-                                  TYPE_ENCODE,
-                                  (void*)&(mm_nw_reg_client_info[i].nw_reg_hndl));
-
-    mm_nw_reg_client_info[i].valid = MM_FALSE;
-    mm_nw_reg_client_info[i].st_hndl = NULL;
-    mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
-    mm_nw_reg_client_info[i].user_data = NULL;
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
 
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg( conn,
+                                message,
+                                msg_hdr,
+                                TYPE_ENCODE,
+                                (void*)&(mm_nw_reg_client_info[i].nw_reg_hndl));
+
+  mm_nw_reg_client_info[i].valid = MM_FALSE;
+  mm_nw_reg_client_info[i].st_hndl = NULL;
+  mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
+  mm_nw_reg_client_info[i].user_data = NULL;
+ 
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
 
@@ -310,22 +304,20 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
   void*                           user_data
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  int reti = MM_FAILURE;
-
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                            i;
+  int                            ret = MM_FAILURE;
+  int                            reti = MM_FAILURE;
+  mmclient_dbus_state_t          *dbus_client_state = NULL;
+  mmclient_msg_hdr_t             *msg_hdr = NULL;
+  DBusMessage                    *message = NULL;
+  DBusConnection                 *conn = NULL;
   mmclient_nw_reg_register_ind_t register_ind;
 
-  if (NW_STUB_REG)
+  if(!nw_reg_hndl)
   {
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
-
-  VAR_UNUSED(user_data);
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
   {
@@ -336,11 +328,9 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
 
   if(i == MMCLIENT_MAX_NW_REG_CLIENT)
   {
-    /*Error. No matching NW_REG handles*/
-    return MMCLIENT_FAILURE;
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
   }
-
-  MMCLIENT_LOG_MED("%s(): Setting cb function \n", __func__);
 
   dbus_client_state = mmclient_get_connection_state();
   if (!dbus_client_state)
@@ -425,27 +415,17 @@ mmclient_status_t mmclient_nw_reg_get_properties
   mmclient_nw_reg_properties_t *nw_reg_properties
 )
 {
-  int i;
-  int ret = MM_FAILURE;
+  int                   i;
+  int                   ret = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
-  if (NW_STUB)
+  if(!nw_reg_hndl || !nw_reg_properties)
   {
-    nw_reg_properties->mode = MMCLIENT_NW_REG_MODE_AUTO;
-    nw_reg_properties->status = MMCLIENT_NW_REG_STATUS_REGISTERED;
-    nw_reg_properties->lac = 42;
-    nw_reg_properties->cell_id = 42;
-    nw_reg_properties->technology = MMCLIENT_NW_REG_TECH_GSM;
-    nw_reg_properties->signal_strength= 42;
-
-    strncpy(nw_reg_properties->mcc, "405", MMCLIENT_MCC_LEN+1);
-    strncpy(nw_reg_properties->mnc, "874", MMCLIENT_MNC_LEN+1);
-    strncpy(nw_reg_properties->operator_name, "StubbedPropertyOperator", MMCLIENT_OPERATOR_NAME_LEN+1);
-
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
@@ -457,46 +437,44 @@ mmclient_status_t mmclient_nw_reg_get_properties
 
   if(i == MMCLIENT_MAX_NW_REG_CLIENT)
   {
-    /*Error. No matching NW_REG handles to release*/
-    return MMCLIENT_FAILURE;
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_PROPERTIES_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message reply */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_GET_PROPERTIES_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                      (void*) nw_reg_properties);
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
 
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_PROPERTIES_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_GET_PROPERTIES_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    (void*) nw_reg_properties);
+ 
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
@@ -537,10 +515,86 @@ mmclient_status_t mmclient_nw_reg_register_network
   mmclient_nw_reg_register_network_info_t *register_network_info
 )
 {
-  VAR_UNUSED(nw_reg_hndl);
-  VAR_UNUSED(register_network_info);
+  int i;
+  int ret, reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+		mmclient_nw_reg_register_params_t register_nw_params;
 
-  return MMCLIENT_SUCCESS;
+  if(!nw_reg_hndl || !register_network_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
+  {
+    if(mm_nw_reg_client_info[i].valid &&
+       mm_nw_reg_client_info[i].st_hndl == nw_reg_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_NW_REG_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_REGISTER_NETWORK_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_REGISTER_NETWORK_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+		strncpy(register_nw_params.nw_reg_hndl,
+          mm_nw_reg_client_info[i].nw_reg_hndl,
+          MMCLIENT_MAX_NW_REG_HNDL_LEN);
+		memcpy(&(register_nw_params.register_info),
+									register_network_info,
+									sizeof(mmclient_nw_reg_register_network_info_t));
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) &register_nw_params,
+                                    (void*) &reti);
+
+  if(ret == MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
+    if(reti == MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Register Network succeeded!\n", __func__);
+      return MMCLIENT_SUCCESS;
+    }
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -568,7 +622,7 @@ mmclient_status_t mmclient_nw_reg_register_network
 /*=========================================================================*/
 mmclient_status_t mmclient_nw_reg_get_operator
 (
-  mmclient_nw_reg_hndl_t  nw_reg_hndl,
+  mmclient_nw_reg_hndl_t       nw_reg_hndl,
   mmclient_nw_reg_properties_t *curr_operator
 )
 {
@@ -579,70 +633,58 @@ mmclient_status_t mmclient_nw_reg_get_operator
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
-  if (NW_STUB)
+  if(!nw_reg_hndl || !curr_operator)
   {
-    curr_operator->mode = MMCLIENT_NW_REG_MODE_AUTO;
-    curr_operator->status = MMCLIENT_NW_REG_STATUS_REGISTERED;
-    curr_operator->lac = 42;
-    curr_operator->cell_id = 42;
-    curr_operator->technology = MMCLIENT_NW_REG_TECH_GSM;
-    curr_operator->signal_strength= 42;
-
-    strncpy(curr_operator->mcc, "405", MMCLIENT_MCC_LEN+1);
-    strncpy(curr_operator->mnc, "874", MMCLIENT_MNC_LEN+1);
-    strncpy(curr_operator->operator_name, "StubbeCurrOperator", MMCLIENT_OPERATOR_NAME_LEN+1);
-
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
   {
-    if(mm_nw_reg_client_info[i].valid &&
-       mm_nw_reg_client_info[i].st_hndl == nw_reg_hndl)
-      break;
+     if(mm_nw_reg_client_info[i].valid &&
+        mm_nw_reg_client_info[i].st_hndl == nw_reg_hndl)
+       break;
   }
 
   if(i == MMCLIENT_MAX_NW_REG_CLIENT)
   {
-    /*Error. No matching NW_REG handles to release*/
-    return MMCLIENT_FAILURE;
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_OPERATOR_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message reply */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_GET_OPERATOR_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                      (void*) curr_operator);
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_OPERATOR_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_GET_OPERATOR_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    (void*) curr_operator);
 
   if(ret != MM_SUCCESS)
   {
@@ -681,29 +723,85 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_nw_reg_scan_operators
 (
-  mmclient_nw_reg_hndl_t       nw_reg_hndl,
-  mmclient_nw_reg_properties_t *operators,
-  size_t                       *num_operators
+  mmclient_nw_reg_hndl_t        nw_reg_hndl,
+  mmclient_nw_reg_scan_cb_fn_t  cb_fn,
+  void*                         user_data
 )
 {
-  VAR_UNUSED(nw_reg_hndl);
-  VAR_UNUSED(operators);
-  VAR_UNUSED(num_operators);
+  int                            i;
+  int                            ret = MM_FAILURE;
+  int                            reti = MM_FAILURE;
+  mmclient_dbus_state_t          *dbus_client_state = NULL;
+  mmclient_msg_hdr_t             *msg_hdr = NULL;
+  DBusMessage                    *message = NULL;
+  DBusConnection                 *conn = NULL;
 
-  operators->mode = MMCLIENT_NW_REG_MODE_AUTO;
-  operators->status = MMCLIENT_NW_REG_STATUS_REGISTERED;
-  operators->lac = 42;
-  operators->cell_id = 42;
-  operators->technology = MMCLIENT_NW_REG_TECH_GSM;
-  operators->signal_strength= 42;
+  if(!nw_reg_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(operators->mcc, "405", MMCLIENT_MCC_LEN+1);
-  strncpy(operators->mnc, "874", MMCLIENT_MNC_LEN+1);
-  strncpy(operators->operator_name, "StubbedScanOperator", MMCLIENT_OPERATOR_NAME_LEN+1);
+  for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
+  {
+    if(mm_nw_reg_client_info[i].valid &&
+       mm_nw_reg_client_info[i].st_hndl == nw_reg_hndl)
+      break;
+  }
 
-  *num_operators = 1;
+  if(i == MMCLIENT_MAX_NW_REG_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
+  }
 
-  return MMCLIENT_SUCCESS;
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_SCAN_OPERATORS_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_SCAN_OPERATORS_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*) mm_nw_reg_client_info[i].nw_reg_hndl,
+                                     (void*) &reti);
+
+  if(ret == MM_SUCCESS)
+  {
+    if(reti == MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Scan Operator req sent, setting local scan call back\n", __func__);
+      mm_nw_reg_client_info[i].mmclient_scan_cb_func = cb_fn;
+      mm_nw_reg_client_info[i].scan_user_data = user_data;
+      return MMCLIENT_SUCCESS;
+    }
+  }
+
+bail:
+  return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
@@ -741,14 +839,10 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
-  if (NW_STUB)
+  if(!nw_reg_hndl || !radio_settings)
   {
-    radio_settings->validity_mask = 0xF;
-    radio_settings->tech_pref = MMCLIENT_NW_REG_TECH_PREF_ANY;
-    radio_settings->gsm_band = MMCLIENT_NW_REG_GSM_BAND_ANY;
-    radio_settings->umts_band = MMCLIENT_NW_REG_UMTS_BAND_ANY;
-
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
@@ -760,45 +854,43 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
 
   if(i == MMCLIENT_MAX_NW_REG_CLIENT)
   {
-    /*Error. No matching NW_REG handles to release*/
-    return MMCLIENT_FAILURE;
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
   }
-  else
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
   {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message reply */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                      (void*) radio_settings);
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    (void*) radio_settings);
 
   if(ret != MM_SUCCESS)
   {
@@ -841,15 +933,17 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
 )
 {
   int i;
-  int ret = MM_FAILURE;
+  int ret, reti = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+  mmclient_nw_reg_radio_settings_params_t radio_settings_params;
 
-  if (NW_STUB)
+  if(!nw_reg_hndl || !radio_settings)
   {
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
   }
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
@@ -861,52 +955,60 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
 
   if(i == MMCLIENT_MAX_NW_REG_CLIENT)
   {
-    return MMCLIENT_FAILURE;
-  }
-  else
-  {
-    dbus_client_state = mmclient_get_connection_state();
-    if (!dbus_client_state)
-    {
-      MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
-      goto bail;
-    }
-
-    conn = dbus_client_state->conn;
-    if (!conn)
-    {
-      MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
-      goto bail;
-    }
-
-    /* Get message object */
-    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ, NULL);
-    if(!message)
-    {
-      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
-      goto bail;
-    }
-
-    /* Prepare message reply */
-    msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_NW_REG;
-    msg_hdr->msg_id = MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
-
-    ret = mmclient_dbus_send_msg_sync(conn,
-                                      message,
-                                      msg_hdr,
-                                      (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                      (void*) radio_settings);
-  }
-
-  if(ret != MM_SUCCESS)
-  {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     goto bail;
   }
 
-  return MMCLIENT_SUCCESS;
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(radio_settings_params.nw_reg_hndl,
+          mm_nw_reg_client_info[i].nw_reg_hndl,
+          MMCLIENT_MAX_NW_REG_HNDL_LEN);
+  memcpy(&(radio_settings_params.radio_settings),
+         radio_settings,
+         sizeof(mmclient_nw_reg_radio_settings_t));
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) &radio_settings_params,
+                                    (void*) &reti);
+
+  if(ret == MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
+    if(reti == MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Set radio Settings succeeded!\n", __func__);
+      return MMCLIENT_SUCCESS;
+    }
+  }
 
 bail:
   return MMCLIENT_FAILURE;
@@ -962,19 +1064,89 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
     MMCLIENT_LOG_ERR("%s(): Error. No matching NW Reg handles to post evt!\n", __func__);
     goto bail;
   }
+
+  if(mm_nw_reg_client_info[i].mmclient_cb_func)
+  {
+    MMCLIENT_LOG_MED("%s(): Calling client properties cb function\n", __func__);
+    mm_nw_reg_client_info[i].mmclient_cb_func(&nw_reg_properties,
+                                               mm_nw_reg_client_info[i].user_data);
+  }
   else
   {
-    if(mm_nw_reg_client_info[i].mmclient_cb_func)
-    {
-      MMCLIENT_LOG_MED("%s(): Calling client properties cb function\n", __func__);
-      mm_nw_reg_client_info[i].mmclient_cb_func(&nw_reg_properties,
-                                                 mm_nw_reg_client_info[i].user_data);
-    }
-    else
-    {
-      MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg properties ind!\n", __func__);
-      goto bail;
-    }
+    MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg properties ind!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+
+/*===========================================================================
+  FUNCTION  mmclient_nw_reg_scan_operators_hdlr
+===========================================================================*/
+/*!
+@brief
+  Function to call the scan callback function
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nw_reg_hndl - Network registration handle
+@arg *scanned_operators - struct of scan results
+
+@note
+  Dependencies
+    - mmclient_nw_reg_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
+(
+  char                                *nw_reg_hndl,
+  mmclient_nw_reg_scanned_operators_t *scanned_operators
+)
+{
+  int i;
+
+  MMCLIENT_LOG_MED("%s(): In mmclient_nw_reg_scan_operators_hdlr...\n", __func__);
+
+  if (!nw_reg_hndl || !scanned_operators)
+  {
+				MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_MED("%s(): num_operators %d\n", __func__, scanned_operators->num_operators);
+
+  for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
+  {
+    if(mm_nw_reg_client_info[i].valid &&
+       (!strcmp(mm_nw_reg_client_info[i].nw_reg_hndl, nw_reg_hndl)))
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_NW_REG_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Error. No matching NW Reg handles to post evt!\n", __func__);
+    goto bail;
+  }
+
+  if(mm_nw_reg_client_info[i].mmclient_scan_cb_func)
+  {
+    MMCLIENT_LOG_MED("%s(): Calling client scan cb function\n", __func__);
+    mm_nw_reg_client_info[i].mmclient_scan_cb_func(scanned_operators,
+                                                   mm_nw_reg_client_info[i].scan_user_data);
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg scan operators!\n", __func__);
+    goto bail;
   }
 
   return MMCLIENT_SUCCESS;
@@ -1011,23 +1183,16 @@ mmclient_status_t mmclient_attach_get_status
   mmclient_attach_t    *attach_info
 )
 {
-  int i,ret = MM_FAILURE;
+  int i, ret = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
-  VAR_UNUSED(nad_hndl);
-  VAR_UNUSED(attach_info);
-  if ((NW_STUB_REG))
+  if(!nad_hndl)
   {
-    if (attach_info == NULL)
-    {
-      return MMCLIENT_FAILURE;
-    }
-
-    *attach_info = MMCLIENT_ATTACH;
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
 
   dbus_client_state = mmclient_get_connection_state();
@@ -1104,17 +1269,18 @@ mmclient_status_t mmclient_attach_set_attach
   mmclient_attach_t    attach_info
 )
 {
-  int i,ret = MM_FAILURE;
+  int i, ret = MM_FAILURE;
   int reti = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_attach_info_formatter_t attach_info_formatter;
+  mmclient_attach_info_params_t attach_info_params;
 
-  if ((NW_STUB_REG))
+  if(!nad_hndl)
   {
-    return MMCLIENT_SUCCESS;
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
   }
 
   dbus_client_state = mmclient_get_connection_state();
@@ -1145,18 +1311,15 @@ mmclient_status_t mmclient_attach_set_attach
   msg_hdr->msg_id = MSG_ID_ATTACH_SET_ATTACH_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  /* Todo: need to free this */
-  attach_info_formatter.nad_hndl = (char*) malloc(sizeof(char) * MMCLIENT_MAX_NAD_HNDL_LEN);
-
-  strncpy(attach_info_formatter.nad_hndl,
+  strncpy(attach_info_params.nad_hndl,
           nad_hndl,
           MMCLIENT_MAX_NAD_HNDL_LEN);
-  attach_info_formatter.attach_info = attach_info;
+  attach_info_params.attach_info = attach_info;
 
   ret = mmclient_dbus_send_msg_sync(conn,
                                     message,
                                     msg_hdr,
-                                    (void*) &attach_info_formatter,
+                                    (void*) &attach_info_params,
                                     (void*) &reti);
 
   if(ret == MM_SUCCESS)

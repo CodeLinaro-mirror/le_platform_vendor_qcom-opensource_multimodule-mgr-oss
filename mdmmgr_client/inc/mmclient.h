@@ -843,6 +843,8 @@ typedef mmclient_hndl_t mmclient_nw_reg_hndl_t;
 
 #define MMCLIENT_MCC_LEN            (3)
 #define MMCLIENT_MNC_LEN            MMCLIENT_MCC_LEN
+
+#define MMCLIENT_MAX_OPERATORS      (40) /* NAS_3GPP_NETWORK_INFO_LIST_MAX_V01 */
 #define MMCLIENT_OPERATOR_NAME_LEN  (63)
 #define MMCLIENT_IMSI_LEN           (15)
 #define MMCLIENT_SPN_LEN            (15)
@@ -858,6 +860,7 @@ typedef uint32_t mmclient_nw_reg_validity_mask_t;
 #define MMCLIENT_NW_REG_TECH_MASK             0x40
 #define MMCLIENT_NW_REG_OPERATOR_NAME_MASK    0x80
 #define MMCLIENT_NW_REG_SIGNAL_STRENGTH_MASK  0x100
+#define MMCLIENT_NW_REG_OPERATOR_STATUS_MASK  0x200
 
 typedef enum
 {
@@ -874,6 +877,14 @@ typedef enum
   MMCLIENT_NW_REG_STATUS_DENIED,
   MMCLIENT_NW_REG_STATUS_UNKNOWN
 } mmclient_nw_reg_status_t;
+
+typedef enum
+{
+  MMCLIENT_NW_REG_OPERATOR_STATUS_CURRENT,
+  MMCLIENT_NW_REG_OPERATOR_STATUS_AVAILABLE,
+  MMCLIENT_NW_REG_OPERATOR_STATUS_FORBIDDEN,
+  MMCLIENT_NW_REG_OPERATOR_STATUS_UNKNOWN
+} mmclient_nw_reg_operator_status_t;
 
 typedef enum
 {
@@ -901,7 +912,15 @@ typedef struct
   char                               mcc[MMCLIENT_MCC_LEN+1];
   char                               mnc[MMCLIENT_MNC_LEN+1];
   char                               operator_name[MMCLIENT_OPERATOR_NAME_LEN+1];
+  mmclient_nw_reg_operator_status_t  operator_status;
+  mmclient_nw_reg_validity_mask_t    validity_mask;
 } mmclient_nw_reg_properties_t;
+
+typedef struct
+{
+  mmclient_nw_reg_properties_t  operators[MMCLIENT_MAX_OPERATORS];
+  uint16_t                      num_operators;
+} mmclient_nw_reg_scanned_operators_t;
 
 typedef enum
 {
@@ -961,6 +980,13 @@ typedef void (*mmclient_nw_reg_ind_cb_fn_t)
   mmclient_nw_reg_properties_t *nw_reg_properties,
   void* userdata
 );
+
+typedef void (*mmclient_nw_reg_scan_cb_fn_t)
+(
+  mmclient_nw_reg_scanned_operators_t *scanned_operators,
+  void* userdata
+);
+
 
 /*===========================================================================
   FUNCTION  mmclient_nw_reg_get_srvc_hndl
@@ -1147,8 +1173,8 @@ mmclient_status_t mmclient_nw_reg_get_operator
   MMCLIENT_FAILURE
 
 @arg nw_reg_hndl - Network registration handle
-@arg *operators - array which will be filled with operators information
-@arg *num_operators - in/out param which is set to the size of the array
+@arg cb_fn - callback function where scanned operators will be passed back
+@arg *user_data - data to pass back to user
 
 @note
   Dependencies
@@ -1160,9 +1186,9 @@ mmclient_status_t mmclient_nw_reg_get_operator
 /*=========================================================================*/
 mmclient_status_t mmclient_nw_reg_scan_operators
 (
-  mmclient_nw_reg_hndl_t       nw_reg_hndl,
-  mmclient_nw_reg_properties_t *operators,
-  size_t                       *num_operators
+  mmclient_nw_reg_hndl_t        nw_reg_hndl,
+  mmclient_nw_reg_scan_cb_fn_t  cb_fn,
+  void*                         user_data
 );
 
 /*===========================================================================
@@ -1296,7 +1322,14 @@ typedef enum
   UIM_PIN_ID_1,
   UIM_PIN_ID_2,
   UIM_PIN_ID_UNIVERSAL,
-  UIM_PIN_ID_HIDDEN_KEY
+  UIM_PIN_ID_HIDDEN_KEY,
+  /* Below are currently not supported */
+  UIM_PIN_ID_PERSO_PS, /* PH-SIM - lock phone to current SIM */
+  UIM_PIN_ID_PERSO_PF, /* Lock Phone to first SIM inserted */
+  UIM_PIN_ID_PERSO_PN, /* Network Personalization */
+  UIM_PIN_ID_PERSO_PU, /* Network Subset Personalization */
+  UIM_PIN_ID_PERSO_PP, /* Service Provider Personalization */
+  UIM_PIN_ID_PERSO_PC  /* Corporate Personalization */
 } mmclient_sim_pin_type_t;
 
 typedef enum
@@ -1320,32 +1353,32 @@ typedef struct
   mmclient_sim_pin_type_t           type;
   mmclient_sim_pin_lock_operation_t pin_operation;
   uint8_t                           pin_len;
-  char                              pin[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                              pin[MMCLIENT_UIM_PIN_MAX_LEN+1];
 } mmclient_sim_lock_pin_info_t;
 
 typedef struct
 {
   mmclient_sim_pin_type_t type;
   uint8_t                 old_pin_len;
-  char                    old_pin[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                    old_pin[MMCLIENT_UIM_PIN_MAX_LEN+1];
   uint8_t                 new_pin_len;
-  char                    new_pin[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                    new_pin[MMCLIENT_UIM_PIN_MAX_LEN+1];
 } mmclient_sim_change_pin_info_t;
 
 typedef struct
 {
   mmclient_sim_pin_type_t type;
   uint8_t                 puk_len;
-  char                    puk[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                    puk[MMCLIENT_UIM_PIN_MAX_LEN+1];
   uint8_t                 new_pin_len;
-  char                    new_pin[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                    new_pin[MMCLIENT_UIM_PIN_MAX_LEN+1];
 } mmclient_sim_reset_pin_info_t;
 
 typedef struct
 {
   mmclient_sim_pin_type_t type;
   uint8_t                 pin_len;
-  char                    pin[MMCLIENT_UIM_PIN_MAX_LEN];
+  char                    pin[MMCLIENT_UIM_PIN_MAX_LEN+1];
 } mmclient_sim_enter_pin_info_t;
 
 
@@ -1356,7 +1389,7 @@ typedef uint32_t mmclient_sim_pin_req_mask_t;
 #define MMCLIENT_SIM_UNIV_PIN_REQ_MASK   0x4 /* Universal Pin is required */
 #define MMCLIENT_SIM_UNKNOWN_REQ_MASK    0x8
 
-typedef uint32_t mmclient_sim_pin_type_mask_t;
+typedef uint32_t mmclient_sim_locked_pins_mask_t;
 
 #define MMCLIENT_SIM_PIN1_LOCKED_MASK       0x1
 #define MMCLIENT_SIM_PIN2_LOCKED_MASK       0x2
@@ -1371,12 +1404,11 @@ typedef uint32_t mmclient_sim_properties_validity_mask_t;
 #define MMCLIENT_SIM_MNC_MASK            0x8
 #define MMCLIENT_SUB_NUMBERS_MASK        0x10
 #define MMCLIENT_PREF_LANG_MASK          0x20
-/* Not supported yet */
 #define MMCLIENT_SERVICE_PROVIDER_NAME_MASK         0x40
 #define MMCLIENT_SERVICE_NUMS_MASK                  0x80
 #define MMCLIENT_PIN_REQUIRED_MASK                  0x100
 #define MMCLIENT_LOCKED_PINS_MASK                   0x200
-#define MMCLIENT_CARD_IDENTIFIER_MASK               0x400
+#define MMCLIENT_CARD_IDENTIFIER_MASK               0x400 /* ICCID */
 #define MMCLIENT_FIXED_DAILING_MASK                 0x800
 #define MMCLIENT_BARRED_DAILING_MASK                0x1000
 #define MMCLIENT_SIM_RETRIES_MASK                   0x2000
@@ -1386,10 +1418,11 @@ typedef uint32_t mmclient_sim_properties_validity_mask_t;
 #define MMCLIENT_SIM_SRVC_NUM_MAX_DIGITS  (20) /* Dialing numbers can be up to 20 digits */
 #define MMCLIENT_SIM_SRVC_NUMS_MAX_COUNT  (15) /* Todo: check this: at most 15 service numbers */
 #define MMCLIENT_SIM_SPN_LEN              (15)
-#define MMCLIENT_SIM_MAX_PREF_LANG_LEN    (15)
-#define MMCLIENT_SIM_MAX_SRVC_NUM_LEN     (16)
+#define MMCLIENT_SIM_MAX_PREF_LANG_LEN    (30)
+#define MMCLIENT_SIM_MAX_SRVC_NUM_LEN     ((MMCLIENT_SIM_SRVC_NUM_MAX_DIGITS) * (MMCLIENT_SIM_SRVC_NUMS_MAX_COUNT))
+#define MMCLIENT_SIM_MAX_SUB_NUM_LEN      ((MMCLIENT_SIM_SUB_NUM_MAX_DIGITS) * (MMCLIENT_SIM_SUB_NUMS_MAX_COUNT))
 #define MMCLIENT_SIM_MAX_PINS             (16)
-#define MMCLIENT_SIM_ICCID_LEN            (10)
+#define MMCLIENT_SIM_ICCID_LEN            (20)
 
 typedef struct
 {
@@ -1403,27 +1436,22 @@ typedef struct
 
 typedef struct
 {
-  mmclient_sim_availability_t availability;
-  char                        imsi[MMCLIENT_IMSI_LEN+1];
-  char                        mcc[MMCLIENT_MCC_LEN+1];
-  char                        mnc[MMCLIENT_MNC_LEN+1];
-  char                        *subscription_numbers; /* Todo: make this a 2d array */
-  uint16_t                    subscription_numbers_len;
-  char                        *pref_language;
-  uint16_t                    pref_language_len;
+  mmclient_sim_availability_t              availability;
+  char                                     imsi[MMCLIENT_IMSI_LEN+1];
+  char                                     mcc[MMCLIENT_MCC_LEN+1];
+  char                                     mnc[MMCLIENT_MNC_LEN+1];
+  char                                     iccid[MMCLIENT_SIM_ICCID_LEN+1];
+  char                                     spn[MMCLIENT_SIM_SPN_LEN+1];
+  mmclient_sim_pin_req_mask_t              pin_req;
+  mmclient_sim_locked_pins_mask_t          locked_pins;
+  uint8_t                                  pref_language[MMCLIENT_SIM_MAX_PREF_LANG_LEN];
+  uint8_t                                  pref_lang_len;
+  uint8_t                                  fixed_dialing_enabled;
+  uint8_t                                  barred_dialing_enabled;
+  mmclient_sim_retry_pin_info_t            pin_retries;
+  mmclient_sim_properties_validity_mask_t  validity_mask;
+  /* Todo: add sub numbers and service numbers */
 } mmclient_sim_properties_t;
-
-typedef struct
-{
-  mmclient_sim_availability_t availability;
-  char                        *imsi;
-  char                        *mcc;
-  char                        *mnc;
-  char                        *subscription_numbers; /* Todo: make this a 2d array */
-  uint16_t                    subscription_numbers_len;
-  char                        *pref_language;
-  uint16_t                    pref_language_len;
-} mmclient_sim_properties_formatter_t;
 
 typedef void (*mmclient_sim_cb_func_t)
 (

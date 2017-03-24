@@ -124,6 +124,12 @@ extern mmclient_status_t mmclient_nw_reg_properties_hdlr
   mmclient_nw_reg_properties_t nw_reg_properties
 );
 
+extern mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
+(
+  char                                *nw_reg_hndl,
+  mmclient_nw_reg_scanned_operators_t *scanned_operators
+);
+
 extern mmclient_status_t mmclient_bandwidth_ind_hdlr
 (
   mmclient_bw_ind_container_t *cb
@@ -206,6 +212,14 @@ static int mmclient_dbus_register_signals(DBusError *error)
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
            SIGNAL_NW_REG_PROPERTIES_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NW_REG_SCAN_OPERATORS_IND);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
@@ -392,6 +406,7 @@ static int mmclient_handle_data_indications
   {
     case MSG_ID_DATA_CALL_INFO_IND:
     {
+      MMCLIENT_LOG_MED("%s(): Handling MSG_ID_DATA_CALL_INFO_IND.\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &client_cb, err))
       {
@@ -526,7 +541,8 @@ static int mmclient_handle_nw_reg_indications
 {
   int result = MM_FAILURE;
 
-  nw_reg_cb_properties_params_t   nw_reg_properties_params;
+  nw_reg_cb_properties_params_t     nw_reg_properties_params;
+  nw_reg_cb_scan_operators_params_t nw_reg_scan_params;
 
   if (!conn || !msg || !hdr || !args)
   {
@@ -555,6 +571,29 @@ static int mmclient_handle_nw_reg_indications
                                                               nw_reg_properties_params.nw_reg_properties))
       {
         MMCLIENT_LOG_ERR("%s(): properties callback invocation failed!\n", __func__);
+        goto bail;
+      }
+    }
+    break;
+
+  case MSG_ID_NW_REG_SCAN_OPERATORS_IND:
+    {
+      MMCLIENT_LOG_ERR("%s(): Handling nw reg scan callback indication!\n", __func__);
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &nw_reg_scan_params, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        goto bail;
+      }
+
+      MMCLIENT_LOG_MED("%s(): Decoded params: nw_reg_hndl=%s num_operators=%d\n", __func__,
+                         nw_reg_scan_params.nw_reg_hndl,
+                         nw_reg_scan_params.nw_reg_scanned_operators.num_operators);
+
+      if (MMCLIENT_SUCCESS != mmclient_nw_reg_scan_operators_hdlr(nw_reg_scan_params.nw_reg_hndl,
+                                                                  &(nw_reg_scan_params.nw_reg_scanned_operators)))
+      {
+        MMCLIENT_LOG_ERR("%s(): scan callback invocation failed!\n", __func__);
         goto bail;
       }
     }
@@ -669,6 +708,8 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
   if (DBUS_MESSAGE_TYPE_SIGNAL == msg_type)
   {
+    MMCLIENT_LOG_LOW("%s(): Dbus Signal received: msg_type=[%d] signal_name=[%s] "
+                     "msg_iface=[%s]\n", __func__, msg_type, signal_name, msg_interface);
     if (!strcmp(signal_name, "NameAcquired"))
     {
       /* As of now we don't do anything with this signal, ignore it */
@@ -722,7 +763,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
       break; /* SRVC_ID_NAD */
 
-      case SRVC_ID_DATA_CALL:
+    case SRVC_ID_DATA_CALL:
       {
         if (MM_SUCCESS != mmclient_handle_data_indications(conn, message,
                                                            signal_hdr, &signal_iter, &err))
