@@ -49,6 +49,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MM_FAILURE 0
 
 #define MMCLIENT_INVALID_NAD_HNDL    "nad_invalid"
+#define MMCLIENT_MAX_SRVC_HNDL_LEN   25
 #define MMCLIENT_MAX_DATA_HNDL_LEN   25
 #define MMCLIENT_MAX_NW_REG_HNDL_LEN 25
 #define MMCLIENT_MAX_SIM_HNDL_LEN    25
@@ -241,8 +242,14 @@ typedef enum
 #define SIGNAL_SYS_MODEM_IN_SERVICE_IND         "mmclient_sys_ind_modem_is"
 
 #define MMCLIENT_INVALID_CLIENT_ID  (UINT16_MAX - 1)
+#define MMCLIENT_INVALID_TXN_ID     (UINT32_MAX - 1)
 
 #define MMCLIENT_DBUS_DEFAULT_TIMEOUT 50000
+
+#define MMCLIENT_ERR_HEADER_ENCODE  1
+#define MMCLIENT_ERR_MSG_ENCODE     2
+#define MMCLIENT_ERR_MSG_SEND       3
+#define MMCLIENT_ERR_INVALID_PARAMS 4
 
 typedef enum
 {
@@ -274,17 +281,20 @@ typedef enum
   TYPE_MAX
 } mmclient_msg_type_t;
 
-typedef uint16_t mmclient_client_id_t;
+typedef uint16_t  mmclient_client_id_t;
+typedef uint32_t  mmclient_txn_id_t;
 
 /* Header to encode in each message exchanged between client and server
    Service ID - Service to connect to on Modem Manager
    Message ID - ID of the message
-   Client ID - ID of the client requesting for the message */
+   Client ID - ID of the client requesting for the message
+   Transaction ID - Information to track each message transaction */
 typedef struct
 {
   mmclient_srvc_id_t    srvc_id;
   mmclient_msg_id_t     msg_id;
   mmclient_client_id_t  client_id;
+  mmclient_txn_id_t     txn_id;
 } mmclient_msg_hdr_t;
 
 /* Callback information */

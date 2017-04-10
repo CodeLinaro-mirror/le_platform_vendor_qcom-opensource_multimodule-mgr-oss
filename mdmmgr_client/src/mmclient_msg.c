@@ -43,6 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                            LOCAL DECLARATIONS
 ============================================================================*/
 static mmclient_client_id_t client_id = MMCLIENT_INVALID_CLIENT_ID;
+static mmclient_txn_id_t transaction_id = 0;
 
 typedef struct
 {
@@ -109,6 +110,27 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
 };
 
 #define MAX_MSGS (sizeof(mmclient_msg_tbl) / sizeof(mmclient_msg_tbl[0]))
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_generate_txn_id
+============================================================================*/
+/*!
+@brief
+  Lookup local message ID table for method name
+*/
+/*==========================================================================*/
+static mmclient_txn_id_t mmclient_dbus_generate_txn_id(void)
+{
+  /* Prevent integer overflow */
+  if ((UINT32_MAX - 1) == transaction_id)
+  {
+    transaction_id = 0;
+  }
+
+  transaction_id++;
+
+  return transaction_id;
+}
 
 /*============================================================================
   FUNCTION: mmclient_dbus_struct_parse
@@ -3995,9 +4017,10 @@ mmclient_msg_hdr_t* mmclient_get_msg_hdr(void)
 
   memset(msg_hdr, 0, sizeof(mmclient_msg_hdr_t));
 
-  msg_hdr->srvc_id = SRVC_ID_INVALID;
-  msg_hdr->msg_id = MSG_ID_INVALID;
+  msg_hdr->srvc_id   = SRVC_ID_INVALID;
+  msg_hdr->msg_id    = MSG_ID_INVALID;
   msg_hdr->client_id = MMCLIENT_INVALID_CLIENT_ID;
+  msg_hdr->txn_id    = MMCLIENT_INVALID_TXN_ID;
 
 bail:
   return msg_hdr;
@@ -4036,35 +4059,44 @@ int mmclient_dbus_encode_hdr
   mmclient_msg_hdr_t *msg_hdr
 )
 {
-  int rc = MM_FAILURE;
-  DBusMessageIter iter_struct;
+  int             rc = MM_FAILURE;
+  int             hdr_len = 0;
+  unsigned char   *hdr_data = NULL;
 
   if (!args || !msg_hdr)
   {
     goto bail;
   }
 
-  MMCLIENT_LOG_LOW("%s(): srvc_id [%d], msg_id [%d], client_id [%d]\n",
-             __func__, msg_hdr->srvc_id, msg_hdr->msg_id, msg_hdr->client_id);
+  if (MMCLIENT_INVALID_TXN_ID == msg_hdr->txn_id)
+  {
+    msg_hdr->txn_id = mmclient_dbus_generate_txn_id();
+  }
 
-  /* Open container for struct
-     srvc_id - DBUS_TYPE_INT32 -> i
-     msg_id - DBUS_TYPE_UINT32 -> i
-     client_id - DBUS_TYPE_UINT16 -> q */
-  dbus_message_iter_open_container(args, DBUS_TYPE_STRUCT, NULL, &iter_struct);
+  /* The payload to be encoded will be contained in the char array */
+  hdr_data = malloc(sizeof(mmclient_msg_hdr_t));
+  hdr_len = sizeof(mmclient_msg_hdr_t);
 
-  dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &msg_hdr->srvc_id);
-  dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_INT32, &msg_hdr->msg_id);
-  dbus_message_iter_append_basic(&iter_struct, DBUS_TYPE_UINT16, &msg_hdr->client_id);
+  /* Copy the contents of the received header structure into the byte array. Since the structure
+     for the message header is packed with a well defined length the buffer defined above should
+     be able to hold the entire information */
+  memcpy(hdr_data, msg_hdr, sizeof(mmclient_msg_hdr_t));
 
-  /* Close the container */
-  dbus_message_iter_close_container(args, &iter_struct);
-
-  MMCLIENT_LOG_LOW("%s(): complete\n", __func__);
+  /* Encode header */
+  if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args, hdr_data, hdr_len))
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+    goto bail;
+  }
 
   rc = MM_SUCCESS;
 
 bail:
+  if (hdr_data)
+  {
+    free(hdr_data);
+  }
+
   return rc;
 }
 
@@ -4082,8 +4114,9 @@ mmclient_msg_hdr_t* mmclient_dbus_decode_hdr
   DBusMessageIter *iter
 )
 {
-  mmclient_msg_hdr_t* msg_hdr = NULL;
-  DBusMessageIter iter_struct;
+  mmclient_msg_hdr_t *msg_hdr = NULL;
+  mmclient_msg_hdr_t *dbus_hdr_data;
+  unsigned char      *hdr_payload;
 
   if (!iter || !msg)
   {
@@ -4098,43 +4131,25 @@ mmclient_msg_hdr_t* mmclient_dbus_decode_hdr
     goto bail;
   }
 
-  MMCLIENT_LOG_LOW("%s(): decoding...\n", __func__);
-
   /* Step through the main iterator to reach the sub-iterators */
-  if (DBUS_TYPE_STRUCT == dbus_message_iter_get_arg_type(iter))
+  if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(iter, &hdr_payload,
+                                                           sizeof(mmclient_msg_hdr_t)))
   {
-    MMCLIENT_LOG_LOW("%s(): begin decoding header...\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to decode byte array payload!\n", __func__);
+    goto bail;
+  }
 
-    /* Initialize iterator for struct by recursing inside the main iterator */
-    dbus_message_iter_recurse(iter, &iter_struct);
+  dbus_hdr_data = (mmclient_msg_hdr_t*) hdr_payload;
 
-    if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(&iter_struct))
-    {
-      dbus_message_iter_get_basic(&iter_struct, &msg_hdr->srvc_id);
-      /* Move to the next data */
-      dbus_message_iter_next(&iter_struct);
+  msg_hdr->srvc_id    = dbus_hdr_data->srvc_id;
+  msg_hdr->msg_id     = dbus_hdr_data->msg_id;
+  msg_hdr->client_id  = dbus_hdr_data->client_id;
+  msg_hdr->txn_id     = dbus_hdr_data->txn_id;
 
-      /* Argument 2 is int32 */
-      if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(&iter_struct))
-      {
-        dbus_message_iter_get_basic(&iter_struct, &msg_hdr->msg_id);
-        /* Move to the next data */
-        dbus_message_iter_next(&iter_struct);
-
-        /* Argument 3 is uint16_t */
-        if (DBUS_TYPE_UINT16 == dbus_message_iter_get_arg_type(&iter_struct))
-        {
-          dbus_message_iter_get_basic(&iter_struct, &msg_hdr->client_id);
-        }
-      }
-    }
-
-    /* Move to the next argument in the main iterator */
-    if (dbus_message_iter_has_next(iter))
-    {
-      MMCLIENT_LOG_LOW("%s(): header decoding complete, move to the next data\n", __func__);
-      dbus_message_iter_next(iter);
-    }
+  /* Move to the next argument in the main iterator */
+  if (dbus_message_iter_has_next(iter))
+  {
+    dbus_message_iter_next(iter);
   }
 
 bail:
