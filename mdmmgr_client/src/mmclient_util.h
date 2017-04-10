@@ -59,7 +59,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define TRUE  1
 #define FALSE 0
 
-#define LOG_FILE_LOCATION "/data/misc/mmclient/mmclient_log.txt"
+#define LOG_FILE_LOCATION    "/data/misc/mmclient"
+#define LOG_FILE_PREFIX      "mmclient_log"
+#define MAX_LOGFILE_NAMELEN  512
 
 FILE *logging_fd;
 int log_to_file;

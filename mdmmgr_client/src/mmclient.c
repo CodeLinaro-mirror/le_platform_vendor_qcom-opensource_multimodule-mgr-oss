@@ -34,6 +34,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+#include <errno.h>
+
 #include "mmclient.h"
 #include "mmclient_util.h"
 #include "mmclient_dbus.h"
@@ -43,6 +45,49 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /* External cleanup functions*/
 extern mmclient_status_t mmclient_nad_cleanup_state(void);
 
+
+/*=================================================================================
+  FUNCTION: mmclient_init_logfile
+=================================================================================*/
+/*!
+@brief
+  Initialize logging
+*/
+/*===============================================================================*/
+static void mmclient_init_logfile(void)
+{
+  char proc_name[MAX_PROC_NAMELEN];
+  char logfile_name[MAX_LOGFILE_NAMELEN];
+  size_t bytes = 0;
+  pid_t proc_id;
+
+  log_to_file = TRUE;
+  memset(proc_name, 0, sizeof(proc_name));
+  memset(logfile_name, 0, sizeof(logfile_name));
+
+  proc_id = getpid();
+  mmclient_dbus_get_proc_name(proc_id, proc_name, MAX_PROC_NAMELEN);
+
+  bytes = snprintf(logfile_name, sizeof(logfile_name), "%s/%s_%s_%ld.txt",
+                   LOG_FILE_LOCATION, LOG_FILE_PREFIX, proc_name, (long) proc_id);
+  if (bytes >= MAX_LOGFILE_NAMELEN)
+  {
+    /* String was truncated */
+    logging_fd = stdout;
+  }
+  else
+  {
+    /* Open the logging file */
+    /* TODO: Make the log file as a circular buffer */
+    logging_fd = fopen(logfile_name, "w+");
+    if (!logging_fd)
+    {
+      logging_fd = stdout;
+      MMCLIENT_LOG_ERR("%s(): failed to open log file [%s]! Using stdout instead\n",
+                       __func__, strerror(errno));
+    }
+  }
+}
 
 /*=================================================================================
   FUNCTION: mmclient_init
@@ -56,16 +101,7 @@ mmclient_status_t mmclient_init(void)
 {
   mmclient_status_t rc = MMCLIENT_FAILURE;
 
-  /* Open log file
-     TODO: Make the log file as a circular buffer to save on
-     device memory */
-  log_to_file = TRUE;
-  logging_fd = fopen(LOG_FILE_LOCATION, "w+");
-  if (!logging_fd)
-  {
-    MMCLIENT_LOG_ERR("%s(): failed to open log file! Using stdout instead\n", __func__);
-    logging_fd = stdout;
-  }
+  mmclient_init_logfile();
 
   /* Initialize DBus IPC connection */
   rc = mmclient_dbus_init();

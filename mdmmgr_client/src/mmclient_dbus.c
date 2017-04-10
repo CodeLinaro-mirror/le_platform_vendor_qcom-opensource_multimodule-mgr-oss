@@ -37,9 +37,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <pthread.h>
 #include <string.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <sys/select.h>
 #include <sys/time.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <errno.h>
 #include <signal.h>
 
@@ -59,7 +60,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   }
 
 #define MMCLIENT_DBUS_MAX_RULE_LEN 1024
-#define MAX_WATCH_LIST_LEN 20
+#define MAX_WATCH_LIST_LEN         20
 
 /* Global DBus connection state */
 static mmclient_dbus_state_t *conn_state;
@@ -145,6 +146,79 @@ pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 #define MMCLIENT_DBUS_UNLOCK()                                   \
   MMCLIENT_LOG_LOW("%s(): unlocking client mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_dbus_mtx);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_get_proc_name
+============================================================================*/
+/*!
+@brief
+  Utility function to get the name of the process
+*/
+/*==========================================================================*/
+int mmclient_dbus_get_proc_name
+(
+  pid_t proc_id,
+  char  *name,
+  int   namelen
+)
+{
+  int      rc = MM_FAILURE;
+  int      fd = -1;
+  int      trunc = 0;
+  char     proc_entry[MAX_PROC_NAMELEN];
+  char     temp[MAX_PROC_NAMELEN];
+  ssize_t  num_read;
+  char     *p = NULL;
+
+  if (!name || namelen <= 0)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  /* The name can be determined from the proc entry */
+  snprintf(proc_entry, sizeof(proc_entry), "/proc/%d/cmdline", proc_id);
+  if (trunc >= MAX_PROC_NAMELEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): process name truncated!\n", __func__);
+    goto bail;
+  }
+
+  fd = open(proc_entry, O_RDONLY);
+  if (fd < 0)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to open proc file! Err: %s\n", __func__, strerror(errno));
+    goto bail;
+  }
+
+  num_read = read(fd, temp, sizeof(temp) - 1);
+  if (num_read <= 0)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to read from proc file! Err: %s\n", __func__, strerror(errno));
+    goto bail;
+  }
+
+  temp[num_read] = '\0';
+
+  p = strrchr(temp, '/');
+  if (NULL == p)
+  {
+    strncpy(name, temp, (size_t) namelen);
+  }
+  else
+  {
+    strncpy(name, p + 1, (size_t) namelen);
+  }
+
+  rc = MM_SUCCESS;
+
+bail:
+  if (fd >= 0)
+  {
+    close(fd);
+  }
+  return rc;
+}
 
 /*============================================================================
   FUNCTION: mmclient_dbus_register_signals
@@ -1432,6 +1506,10 @@ int mmclient_dbus_init(void)
 {
   int rc = MM_FAILURE;
   int reti;
+  pid_t proc_id;
+  char proc_name[MAX_PROC_NAMELEN];
+  char client_dbus_name[MMCLIENT_MAX_DBUS_STR_LEN];
+  size_t bytes = 0;
   DBusError error;
 
   conn_state = (mmclient_dbus_state_t*) malloc(sizeof(mmclient_dbus_state_t));
@@ -1456,9 +1534,23 @@ int mmclient_dbus_init(void)
   MMCLIENT_LOG_LOW("%s(): obtained connection reference to DBus session [%p]\n",
                    __func__, (void*) conn_state->conn);
 
+  memset(proc_name, 0, sizeof(proc_name));
+  memset(client_dbus_name, 0, sizeof(client_dbus_name));
+
+  proc_id = getpid();
+  mmclient_dbus_get_proc_name(proc_id, proc_name, MAX_PROC_NAMELEN);
+  bytes = snprintf(client_dbus_name, sizeof(client_dbus_name), "%s.%s_%d",
+                   MMCLIENT_DBUS_NAME, proc_name, proc_id);
+  if (bytes >= MMCLIENT_MAX_DBUS_STR_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): bus name was truncated! Able to copy only [%s]\n",
+                     __func__, client_dbus_name);
+  }
+
   /* Request a unique bus name from DBus session */
+  MMCLIENT_LOG_LOW("%s(): requesting for bus name: %s\n", __func__, client_dbus_name);
   reti = dbus_bus_request_name(conn_state->conn,
-                               MMCLIENT_DBUS_NAME,
+                               client_dbus_name,
                                DBUS_NAME_FLAG_REPLACE_EXISTING,
                                &error);
   if (dbus_error_is_set(&error))
@@ -1467,18 +1559,12 @@ int mmclient_dbus_init(void)
     goto bail;
   }
 
-  if (DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER != reti)
-  {
-    MMCLIENT_LOG_ERR("%s(): could not become the primary owner of DBus connection!\n", __func__);
-    goto bail;
-  }
-
-  conn_state->name = MMCLIENT_DBUS_NAME;
-  conn_state->path = MMCLIENT_DBUS_OBJECT_PATH;
+  strncpy(conn_state->conn_name, client_dbus_name, MMCLIENT_MAX_DBUS_STR_LEN);
+  strncpy(conn_state->path, MMCLIENT_DBUS_OBJECT_PATH, MMCLIENT_MAX_DBUS_STR_LEN);
   conn_state->connection_status = STATE_CONNECTED;
 
   MMCLIENT_LOG_LOW("%s(): obtained unique name [%s] for connection [%p]\n",
-                   __func__, conn_state->name, (void *) conn_state->conn);
+                   __func__, conn_state->conn_name, (void *) conn_state->conn);
 
   /* Create a pipe */
   reti = pipe(signal_thrd_fd);

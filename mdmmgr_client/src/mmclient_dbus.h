@@ -36,6 +36,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ============================================================================*/
 #include <dbus/dbus.h>
 #include <stdint.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 /*===========================================================================
                           GLOBAL DECLARATIONS
@@ -44,6 +46,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MMCLIENT_DBUS_OBJECT_PATH        "/org/codeaurora/mdmmgr/client"
 #define MMCLIENT_DBUS_INTERFACE_NAME     "org.codeaurora.mdmmgr.client"
 #define MMCLIENT_DBUS_INTERFACE_PATH     MMCLIENT_DBUS_OBJECT_PATH "/Interfaces"
+
+#define MMCLIENT_MAX_DBUS_STR_LEN 100
+#define MAX_PROC_NAMELEN          50
 
 typedef enum
 {
@@ -55,11 +60,26 @@ typedef enum
 typedef struct
 {
   DBusConnection *conn;
-  const char     *path;
-  const char     *name;
+  char           path[MMCLIENT_MAX_DBUS_STR_LEN];
+  char           conn_name[MMCLIENT_MAX_DBUS_STR_LEN];
   conn_status_t  connection_status;
   uint16_t       client_id;
 } mmclient_dbus_state_t;
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_get_proc_name
+============================================================================*/
+/*!
+@brief
+  Utility function to get the name of the process
+*/
+/*==========================================================================*/
+int mmclient_dbus_get_proc_name
+(
+  pid_t proc_id,
+  char  *name,
+  int   namelen
+);
 
 /*============================================================================
   FUNCTION: mmclient_dbus_init
