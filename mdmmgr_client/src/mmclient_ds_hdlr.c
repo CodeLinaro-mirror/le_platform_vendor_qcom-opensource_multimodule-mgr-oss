@@ -197,6 +197,10 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
     /* Prepare message header */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_GET_SRVC_HNDL_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -221,6 +225,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
       MMCLIENT_LOG_MED("%s(): Returning store handle %p for Data handle %s index %d!\n",
                        __func__, mm_ds_client_info[i].st_hndl, mm_ds_client_info[i].data_hndl, i);
 
+      mmclient_free_msg_hdr(msg_hdr);
       return (mm_ds_client_info[i].st_hndl);
     }
     else
@@ -230,6 +235,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return NULL;
 }
 
@@ -290,6 +296,10 @@ mmclient_status_t mmclient_data_release_srvc_hndl
 
     /* Prepare message header */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_RELEASE_SRVC_HNDL_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -317,10 +327,13 @@ mmclient_status_t mmclient_data_release_srvc_hndl
 
   }
 
-  if(ret == MM_SUCCESS)
+  if(ret == MM_SUCCESS){
+    mmclient_free_msg_hdr(msg_hdr);
     return MMCLIENT_SUCCESS;
+  }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -387,6 +400,10 @@ mmclient_status_t mmclient_data_start_call
 
     /* Prepare message reply */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_START_CALL_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -424,11 +441,13 @@ mmclient_status_t mmclient_data_start_call
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Start Data call succeeded!\n", __func__);
+      mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
   }
 
 bail:
+   mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 
 }
@@ -489,6 +508,10 @@ mmclient_status_t mmclient_data_stop_call
 
     /* Prepare message reply */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_STOP_CALL_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -506,11 +529,13 @@ mmclient_status_t mmclient_data_stop_call
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Stop Data call succeeded!\n", __func__);
+      mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -579,6 +604,10 @@ mmclient_status_t mmclient_data_get_call_end_reason
 
     /* Prepare message reply */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_GET_CALL_END_REASON_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -601,10 +630,12 @@ mmclient_status_t mmclient_data_get_call_end_reason
     ce->ip6.type  = ce_reason.ip6.type;
     ce->ip6.code  = ce_reason.ip6.code;
 
+    mmclient_free_msg_hdr(msg_hdr);
     return MMCLIENT_SUCCESS;
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -666,6 +697,10 @@ mmclient_status_t mmclient_data_get_call_info
 
     /* Prepare message reply */
     msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
     msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
     msg_hdr->msg_id = MSG_ID_DATA_GET_CALL_INFO_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
@@ -817,11 +852,103 @@ mmclient_status_t mmclient_data_get_call_info
     ip_counter++;
   }
 
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
+
+
+/*===========================================================================
+  FUNCTION  mmclient_data_get_current_bearer_tech
+===========================================================================*/
+/*!
+@brief
+  Function used to query current bearer technology
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg data_hndl - Data call handle
+@arg bt - out param for passing bearer tech information
+
+@note
+  Dependencies
+    - mmclient_data_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_data_get_current_bearer_tech
+(
+  mmclient_data_hndl_t        data_hndl,
+  mmclient_data_bearer_tech_t *bt
+)
+{
+  int i, ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_data_bearer_tech_t  bearer_tech = MMCLIENT__DATA_BEARER_TECH_UNKNOWN;
+
+  if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(data_hndl, &i))
+  {
+    /* Error. No matching DSI handles */
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    return MMCLIENT_FAILURE;
+  }
+  else
+  {
+    /* Send message via DBUS */
+    MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+    /* Get message object */
+    message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ, NULL);
+    if(!message)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+      goto bail;
+    }
+
+    /* Prepare message reply */
+    msg_hdr = mmclient_get_msg_hdr();
+    if(!msg_hdr)
+    {
+      goto bail;
+    }
+    msg_hdr->srvc_id = SRVC_ID_DATA_CALL;
+    msg_hdr->msg_id = MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ;
+    msg_hdr->client_id = dbus_client_state->client_id;
+
+    ret = mmclient_dbus_send_msg_sync( conn,
+                                       message,
+                                       msg_hdr,
+                                       (void*)(mm_ds_client_info[i].data_hndl),
+                                       (void*)&bearer_tech);
+
+    if(ret != MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+      goto bail;
+    }
+  }
+
+  *bt = bearer_tech;
+
+  mmclient_free_msg_hdr(msg_hdr);
+  return MMCLIENT_SUCCESS;
+
+bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  return MMCLIENT_FAILURE;
+
+}
+
 
 /*===========================================================================
   FUNCTION  mmclient_data_evt_hdlr
@@ -939,6 +1066,10 @@ mmclient_status_t mmclient_profile_query
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
+  if(!msg_hdr)
+  {
+    goto bail;
+  }
   msg_hdr->srvc_id = SRVC_ID_PROFILE;
   msg_hdr->msg_id = MSG_ID_PROFILE_QUERY_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
@@ -974,9 +1105,11 @@ mmclient_status_t mmclient_profile_query
     goto bail;
   }
 
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -1030,6 +1163,10 @@ mmclient_status_t mmclient_profile_create
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
+  if(!msg_hdr)
+  {
+    goto bail;
+  }
   msg_hdr->srvc_id = SRVC_ID_PROFILE;
   msg_hdr->msg_id = MSG_ID_PROFILE_CREATE_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
@@ -1065,9 +1202,11 @@ mmclient_status_t mmclient_profile_create
     goto bail;
   }
 
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -1120,6 +1259,10 @@ mmclient_status_t mmclient_profile_delete
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
+  if(!msg_hdr)
+  {
+    goto bail;
+  }
   msg_hdr->srvc_id = SRVC_ID_PROFILE;
   msg_hdr->msg_id = MSG_ID_PROFILE_DELETE_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
@@ -1147,9 +1290,11 @@ mmclient_status_t mmclient_profile_delete
     goto bail;
   }
 
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -1183,7 +1328,83 @@ mmclient_status_t mmclient_profile_modify
   mmclient_profile_params_t  *new_profile_params
 )
 {
+  int i,ret = MM_FAILURE;
+  uint32_t reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_prof_param_t  profile_param;
+  int bytes = 0;
+
+  if(!nad_hndl || !new_profile_params)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    return MMCLIENT_FAILURE;
+  }
+
+  memset(&profile_param, 0, sizeof(profile_param));
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_PROFILE_MODIFY_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  if(!msg_hdr)
+  {
+    goto bail;
+  }
+  msg_hdr->srvc_id = SRVC_ID_PROFILE;
+  msg_hdr->msg_id = MSG_ID_PROFILE_MODIFY_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  bytes = snprintf((char *)profile_param.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  profile_param.prof_param = *((mmclient_profile_params_t *)new_profile_params);
+  profile_param.prof_num   = prof_num;
+
+  MMCLIENT_LOG_ERR("%s(): Profile Modification for nad handle [%s]!\n",
+                   __func__, profile_param.nad_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*) &profile_param,
+                                     (void*) &reti);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+  else if(reti != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Profile modification failed!\n", __func__);
+    goto bail;
+  }
+
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
+
+bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  return MMCLIENT_FAILURE;
+
 }
 
 /*===========================================================================
@@ -1214,7 +1435,82 @@ mmclient_status_t mmclient_profile_set_initial_attach
   mmclient_profile_id_t  prof_num
 )
 {
+  int i,ret = MM_FAILURE;
+  uint32_t reti = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+  mmclient_prof_param_t  profile_param;
+  int bytes = 0;
+
+  if(!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    return MMCLIENT_FAILURE;
+  }
+
+  memset(&profile_param, 0, sizeof(profile_param));
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_PROFILE_SET_INITIAL_ATTACH_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message header */
+  msg_hdr = mmclient_get_msg_hdr();
+  if(!msg_hdr)
+  {
+    goto bail;
+  }
+  msg_hdr->srvc_id = SRVC_ID_PROFILE;
+  msg_hdr->msg_id = MSG_ID_PROFILE_SET_INITIAL_ATTACH_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  bytes = snprintf((char *)profile_param.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  profile_param.prof_num   = prof_num;
+
+  MMCLIENT_LOG_ERR("%s(): Setting Initial attach for nad handle [%s]!\n",
+                   __func__, profile_param.nad_hndl);
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*) &profile_param,
+                                     (void*) &reti);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+  else if(reti != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Setting Initial attach failed!\n", __func__);
+    goto bail;
+  }
+
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_SUCCESS;
+
+bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  return MMCLIENT_FAILURE;
+
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

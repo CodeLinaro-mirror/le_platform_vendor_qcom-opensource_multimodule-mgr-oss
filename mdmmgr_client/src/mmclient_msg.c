@@ -680,6 +680,7 @@ static int mmclient_process_data_srvc_msgs
   mmclient_netmgr_cb_cmd_t             data_cb;
   mmclient_call_info_param_info_t      data_cb_struct;
   mmclient_call_end_reason_t           ce;
+  mmclient_data_bearer_tech_t          bt;
   DBusMessageIter iter_struct;
   DBusMessageIter *iter_struct_ptr = NULL;
 
@@ -1565,15 +1566,68 @@ static int mmclient_process_data_srvc_msgs
     break; /* case MSG_ID_DATA_CALL_INFO_IND */
 
   case MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ:
-    {
+  {
+      if (TYPE_ENCODE == enc_type)
+      {
+        data_hndl = (unsigned char*)data;
+        MMCLIENT_LOG_MED("%s(): Querying Bearer tech on Data hndl %s\n", __func__, data_hndl);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_CALL, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &data_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
 
-    }
+        MMCLIENT_LOG_MED("%s(): Data handle to query Bearer tech on: %s\n", __func__, data_hndl);
+        strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
+      }
+  }
 
     break; /* case MSG_ID_DATA_GET_CURR_BEARER_TECH_REQ */
 
   case MSG_ID_DATA_GET_CURR_BEARER_TECH_RESP:
     {
+      if (TYPE_ENCODE == enc_type)
+      {
+        /* Encode the response for the MSG_ID_NAD_GET_NUM_NAD_INSTANCES message */
+        bt = *((uint32_t*) data);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &bt))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response message for BT query [%d]!",
+                         __func__, MSG_ID_DATA_GET_CURR_BEARER_TECH_RESP);
+          goto bail;
+        }
+      } /* encode */
+      else if (TYPE_DECODE == enc_type)
+      {
+        /* Decode the response for the MSG_ID_NAD_GET_NUM_NAD_INSTANCES message */
+        if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &bt);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected error!\n", __func__);
+          goto bail;
+        }
 
+        /* Copy the response into the structure passed by client */
+        *( (uint32_t*) data ) = bt;
+      } /* decode */
     }
 
     break; /* case MSG_ID_DATA_GET_CURR_BEARER_TECH_RESP */
@@ -1611,6 +1665,7 @@ static int mmclient_process_profile_srvc_msgs
   mmclient_data_call_param_info_t      profile_params_str;
   uint32_t                             prof_num;
   mmclient_profile_delete_info_t       profile_delete_params;
+  mmclient_prof_param_t                profile_params;
 
   memset(&data_profile_params , 0, sizeof(data_profile_params));
   memset(&profile_params_str , 0, sizeof(profile_params_str));
@@ -1897,6 +1952,86 @@ static int mmclient_process_profile_srvc_msgs
 
     }
       break; /* MSG_ID_PROFILE_DELETE_RESP */
+
+    case MSG_ID_PROFILE_SET_INITIAL_ATTACH_REQ:
+    case MSG_ID_PROFILE_MODIFY_REQ:
+    {
+      if(TYPE_ENCODE == enc_type)
+      {
+        unsigned char buffer[sizeof(mmclient_prof_param_t)];
+        unsigned char *msg_data = NULL;
+        profile_params = *((mmclient_prof_param_t*) data);
+        memcpy(buffer, &profile_params, sizeof(mmclient_prof_param_t));
+        msg_data = buffer;
+
+        if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                msg_data,
+                                                                sizeof(mmclient_prof_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* TYPE_ENCODE */
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload = NULL;
+        if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                &msg_payload,
+                                                                sizeof(mmclient_prof_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        profile_params = *((mmclient_prof_param_t *)msg_payload);
+
+        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s prof num %d \n", __func__,
+                                                                profile_params.nad_hndl,
+                                                                profile_params.prof_num);
+        /* Copy the content locally */
+        *((mmclient_prof_param_t*)data) = profile_params;
+
+      } /* TYPE_DECODE */
+
+    }
+      break; /* MSG_ID_PROFILE_MODIFY_REQ */
+
+    case MSG_ID_PROFILE_SET_INITIAL_ATTACH_RESP:
+    case MSG_ID_PROFILE_MODIFY_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        reti = *((uint32_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending profile modify response : %s\n", __func__,
+                                                               (reti == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &reti))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_PROFILE, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        /* DBus low-level library does not provide a good mechanism to send void pointers
+        as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+        if (DBUS_TYPE_UINT32 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &reti);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): profile modify response: %u\n", __func__, reti);
+        *( (uint32_t*) data ) = reti;
+      }
+
+    }
+      break; /* MSG_ID_PROFILE_MODIFY_RESP */
 
     default:
       MMCLIENT_LOG_ERR("%s(): Unrecognized msg id %d!", __func__, msg_id);
@@ -3579,8 +3714,6 @@ static int mmclient_process_bandwidth_srvc_msgs
   mmclient_bw_ind_container_t  bw_ind_cb_params;
   mmclient_bw_query_t          bw_query;
 
-  unsigned char buffer[sizeof(mmclient_bw_ind_container_t)];
-
   if (MSG_ID_INVALID == msg_id || !args || !data)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
@@ -3594,6 +3727,7 @@ static int mmclient_process_bandwidth_srvc_msgs
     {
         if(TYPE_ENCODE == enc_type)
         {
+          unsigned char buffer[sizeof(mmclient_bw_query_t)];
           unsigned char *msg_data = NULL;
           bw_query = *((mmclient_bw_query_t*) data);
           memcpy(buffer, &bw_query, sizeof(mmclient_bw_query_t));
@@ -3672,6 +3806,7 @@ static int mmclient_process_bandwidth_srvc_msgs
       {
         if(TYPE_ENCODE == enc_type)
         {
+          unsigned char buffer[sizeof(mmclient_bw_ind_container_t)];
           unsigned char *msg_data = NULL;
           bw_ind_cb_params = *((mmclient_bw_ind_container_t*) data);
           memcpy(buffer, &bw_ind_cb_params, sizeof(mmclient_bw_ind_container_t));

@@ -342,6 +342,15 @@ typedef struct
   mmclient_profile_id_t     prof_num;
 }mmclient_profile_delete_info_t;
 
+/*Profile params container struct*/
+typedef struct
+{
+  unsigned char                 nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_profile_params_t     prof_param;
+  mmclient_profile_id_t         prof_num;
+}mmclient_prof_param_t;
+
+
 /* SIM Register Ind Params */
 typedef struct
 {
