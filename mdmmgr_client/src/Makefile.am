@@ -7,6 +7,7 @@ AM_CFLAGS = -Wall \
             -Wno-unused-parameter \
             -Wno-comment \
             -Wno-switch \
+            -D_POSIX_C_SOURCE \
             -std=c99
 
 AM_CFLAGS += -g                                 # Enable debugging

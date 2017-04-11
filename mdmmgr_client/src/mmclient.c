@@ -35,6 +35,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                              INCLUDE FILES
 ============================================================================*/
 #include <errno.h>
+#include <signal.h>
 
 #include "mmclient.h"
 #include "mmclient_util.h"
@@ -45,6 +46,44 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /* External cleanup functions*/
 extern mmclient_status_t mmclient_nad_cleanup_state(void);
 
+static int cleanup_complete = FALSE;
+
+/*=================================================================================
+                            LOCAL DEFINITIONS
+=================================================================================*/
+/*=================================================================================
+  FUNCTION: mmclient_signal_hdlr
+=================================================================================*/
+/*!
+@brief
+  Gracefully handle signals such has SIGINT
+*/
+/*===============================================================================*/
+static void mmclient_signal_hdlr(int signo)
+{
+  struct sigaction act;
+
+  switch (signo)
+  {
+  case SIGINT:
+  case SIGTERM:
+    /* Perform cleanup */
+    MMCLIENT_LOG_LOW("%s(): perform cleanup!\n", __func__);
+    mmclient_deinit();
+
+    /* Re-raise the signal and allow the default behavior of the
+       signal to kick-in */
+    memset(&act, 0, sizeof(act));
+    act.sa_handler = SIG_DFL;
+    (void) sigaction(signo, &act, NULL);
+    raise(signo);
+
+    break;
+
+  default:
+    break;
+  }
+}
 
 /*=================================================================================
   FUNCTION: mmclient_init_logfile
@@ -90,6 +129,9 @@ static void mmclient_init_logfile(void)
 }
 
 /*=================================================================================
+                            GLOBAL DEFINITIONS
+=================================================================================*/
+/*=================================================================================
   FUNCTION: mmclient_init
 =================================================================================*/
 /*!
@@ -100,6 +142,7 @@ static void mmclient_init_logfile(void)
 mmclient_status_t mmclient_init(void)
 {
   mmclient_status_t rc = MMCLIENT_FAILURE;
+  struct sigaction act;
 
   mmclient_init_logfile();
 
@@ -109,6 +152,12 @@ mmclient_status_t mmclient_init(void)
   {
     goto bail;
   }
+
+  memset(&act, 0, sizeof(act));
+  act.sa_handler = &mmclient_signal_hdlr;
+
+  sigaction(SIGTERM, &act, NULL);
+  sigaction(SIGINT, &act, NULL);
 
   rc = MMCLIENT_SUCCESS;
 
@@ -129,6 +178,12 @@ bail:
 /*===============================================================================*/
 void mmclient_deinit(void)
 {
+  if (cleanup_complete)
+  {
+    MMCLIENT_LOG_LOW("%s(): cleanup already complete!\n", __func__);
+    return;
+  }
+
   (void) mmclient_nad_cleanup_state();
   (void) mmclient_dbus_deinit();
 
@@ -142,6 +197,8 @@ void mmclient_deinit(void)
 
     log_to_file = FALSE;
   }
+
+  cleanup_complete = TRUE;
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
