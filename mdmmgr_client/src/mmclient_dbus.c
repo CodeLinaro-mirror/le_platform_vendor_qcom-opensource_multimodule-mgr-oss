@@ -971,6 +971,7 @@ static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
 {
   int fd = -1;
   int i = 0;
+  uint8_t flags = 0;
 
   MMCLIENT_LOG_LOW("%s(): entry...\n", __func__);
 
@@ -986,9 +987,10 @@ static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
   }
 
   fd = dbus_watch_get_unix_fd(watch);
+  flags = dbus_watch_get_flags(watch);
   for (i = 0; i < wlist_size; i++)
   {
-    if (watch_list[i].watch_fd == fd)
+    if ((flags & DBUS_WATCH_READABLE) && (watch_list[i].watch_fd == fd))
     {
       MMCLIENT_LOG_LOW("%s(): removing fd [%d] for watch [%p]\n", __func__, fd, (void*) watch);
       /* Clear the fd from the read_fds set */
