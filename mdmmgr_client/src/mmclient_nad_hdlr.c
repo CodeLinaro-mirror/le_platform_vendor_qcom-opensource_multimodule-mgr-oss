@@ -35,6 +35,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                              INCLUDE FILES
 ============================================================================*/
 #include <string.h>
+#include <pthread.h>
 
 #include "mmclient_util.h"
 #include "mmclient_msg.h"
@@ -79,6 +80,16 @@ static int list_size;
     goto bail;                                                                  \
   }
 
+pthread_mutex_t clnt_nad_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NAD_LIST_MUTEX_LOCK()                             \
+  MMCLIENT_LOG_LOW("%s(): locking nad list mutex\n", __func__);    \
+  pthread_mutex_lock(&clnt_nad_list_mtx);
+
+#define MMCLIENT_NAD_LIST_MUTEX_UNLOCK()                           \
+  MMCLIENT_LOG_LOW("%s(): unlocking nad list mutex\n", __func__);  \
+  pthread_mutex_unlock(&clnt_nad_list_mtx);
+
 /*=================================================================================
   FUNCTION: mmclient_alloc_nad_info
 =================================================================================*/
@@ -107,6 +118,8 @@ static struct nad_info_t* mmclient_alloc_nad_info
 {
   int rc = MMCLIENT_FAILURE;
   struct nad_info_t *nad_entry = NULL;
+
+  MMCLIENT_NAD_LIST_MUTEX_LOCK();
 
   if (!nad_hndl || !cb_info)
   {
@@ -147,6 +160,8 @@ static struct nad_info_t* mmclient_alloc_nad_info
   rc = MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+
   if (MMCLIENT_SUCCESS == rc)
   {
     return nad_entry;
@@ -181,6 +196,8 @@ static struct nad_info_t* mmclient_lookup_nad_info
   int found = 0;
   char *comp_hndl;
 
+  MMCLIENT_NAD_LIST_MUTEX_LOCK();
+
   if (!hndl)
   {
     MMCLIENT_LOG_ERR("%s(): NAD info lookup failed! Invalid NAD handle!\n", __func__);
@@ -207,6 +224,7 @@ static struct nad_info_t* mmclient_lookup_nad_info
   }
 
 bail:
+  MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
   return nad_entry;
 }
 
@@ -226,6 +244,8 @@ static mmclient_status_t mmclient_dealloc_nad_info
   struct nad_info_t *curr = NULL;
   struct nad_info_t *prev = NULL;
   mmclient_status_t rc = MMCLIENT_FAILURE;
+
+  MMCLIENT_NAD_LIST_MUTEX_LOCK();
 
   if (!hndl)
   {
@@ -268,6 +288,7 @@ static mmclient_status_t mmclient_dealloc_nad_info
   }
 
 bail:
+  MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
   return rc;
 }
 
@@ -330,7 +351,8 @@ mmclient_status_t mmclient_get_num_nad_instances
   msg_hdr->client_id = mmclient_get_client_id();
 
   /* Send message */
-  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, NULL, (void*) num_nads);
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) dbus_client_state->conn_name,
+                                     (void*) num_nads);
   if (MM_SUCCESS != reti)
   {
     MMCLIENT_LOG_ERR("%s(): dbus message sending failed!", __func__);
@@ -602,7 +624,7 @@ mmclient_status_t mmclient_release_nad_handle
   MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
 
   /* Get empty message */
-  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NAD_GET_NAD_STATUS_REQ, NULL);
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NAD_RELEASE_NAD_HNDL_REQ , NULL);
   if (!message)
   {
     MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
@@ -722,6 +744,8 @@ int mmclient_nad_cleanup_state(void)
   /* Cleanup resources */
   struct nad_info_t* curr_node = NULL;
   struct nad_info_t* next_node = NULL;
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up NAD state...", __func__);
 
   curr_node = nad_info_list;
   while (curr_node != NULL)

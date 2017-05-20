@@ -1,6 +1,6 @@
 /******************************************************************************
 
-                        M M _ C L I E N T . C
+                        M M C L I E N T . C
 
 Copyright (c) 2017, The Linux Foundation. All rights reserved.
 
@@ -44,7 +44,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define VAR_UNUSED(X) (void)(X)
 
 /* External cleanup functions*/
-extern mmclient_status_t mmclient_nad_cleanup_state(void);
+extern int mmclient_data_cleanup_state(void);
+extern int mmclient_nw_reg_cleanup_state(void);
+extern int mmclient_sim_cleanup_state(void);
+extern int mmclient_nad_cleanup_state(void);
 
 static int cleanup_complete = FALSE;
 
@@ -169,6 +172,22 @@ bail:
 }
 
 /*=================================================================================
+  FUNCTION: mmclient_cleanup_state
+=================================================================================*/
+/*!
+@brief
+  De-initialize state related to modem manager server
+*/
+/*===============================================================================*/
+void mmclient_cleanup_state(void)
+{
+  (void) mmclient_data_cleanup_state();
+  (void) mmclient_nw_reg_cleanup_state();
+  (void) mmclient_sim_cleanup_state();
+  (void) mmclient_nad_cleanup_state();
+}
+
+/*=================================================================================
   FUNCTION: mmclient_deinit
 =================================================================================*/
 /*!
@@ -184,7 +203,7 @@ void mmclient_deinit(void)
     return;
   }
 
-  (void) mmclient_nad_cleanup_state();
+  mmclient_cleanup_state();
   (void) mmclient_dbus_deinit();
 
   /* Close the logging file */

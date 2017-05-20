@@ -1085,4 +1085,34 @@ bail:
   return MMCLIENT_FAILURE;
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_sim_cleanup_state
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
+int mmclient_sim_cleanup_state(void)
+{
+  int i = 0;
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up SIM state...", __func__);
+
+  for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
+  {
+    mm_sim_client_info[i].valid = MM_FALSE;
+    mm_sim_client_info[i].st_hndl = NULL;
+    mm_sim_client_info[i].mmclient_cb_func = NULL;
+    mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
+    mm_sim_client_info[i].user_data = NULL;
+  }
+
+  return MM_SUCCESS;
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

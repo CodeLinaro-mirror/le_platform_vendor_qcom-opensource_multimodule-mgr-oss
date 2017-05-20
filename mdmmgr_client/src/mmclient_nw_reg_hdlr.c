@@ -1336,4 +1336,35 @@ bail:
   return MMCLIENT_FAILURE;
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_nw_reg_cleanup_state
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
+int mmclient_nw_reg_cleanup_state(void)
+{
+  int i = 0;
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up NW REG state...", __func__);
+
+  for (i = 0; i < MMCLIENT_MAX_NW_REG_CLIENT; i++)
+  {
+    mm_nw_reg_client_info[i].valid = MM_FALSE;
+    mm_nw_reg_client_info[i].st_hndl = NULL;
+    mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
+    mm_nw_reg_client_info[i].user_data = NULL;
+    mm_nw_reg_client_info[i].mmclient_scan_cb_func = NULL;
+    mm_nw_reg_client_info[i].scan_user_data = NULL;
+  }
+
+  return MM_SUCCESS;
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

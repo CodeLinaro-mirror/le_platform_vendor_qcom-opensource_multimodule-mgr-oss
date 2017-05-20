@@ -1,6 +1,6 @@
 /******************************************************************************
 
-                      M M _ C L I E N T . H
+                      M M C L I E N T . H
 
 Copyright (c) 2017, The Linux Foundation. All rights reserved.
 
@@ -31,6 +31,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ******************************************************************************/
 #ifdef FEATURE_DATAOSS_TARGET_MCTM
+#ifndef _MMCLIENT_H_
+#define _MMCLIENT_H_
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
@@ -41,6 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              COMMON DEFS
 ============================================================================*/
+#define MMCLIENT_MAX_DBUS_NAME_LEN  (256)
 
 typedef enum
 {
@@ -1720,6 +1723,16 @@ mmclient_status_t mmclient_sim_register_ind
 mmclient_status_t mmclient_init(void);
 
 /*=================================================================================
+  FUNCTION: mmclient_cleanup_state
+=================================================================================*/
+/*!
+@brief
+  De-initialize state related to modem manager server
+*/
+/*===============================================================================*/
+void mmclient_cleanup_state(void);
+
+/*=================================================================================
   FUNCTION: mmclient_deinit
 =================================================================================*/
 /*!
@@ -1729,4 +1742,5 @@ mmclient_status_t mmclient_init(void);
 /*===============================================================================*/
 void mmclient_deinit(void);
 
+#endif /* _MMCLIENT_H_ */
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

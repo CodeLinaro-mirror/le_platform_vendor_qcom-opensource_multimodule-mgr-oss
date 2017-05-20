@@ -303,14 +303,14 @@ static int mmclient_process_nad_srvc_msgs
 )
 {
   int rc = MM_FAILURE;
-  unsigned char *msg_data;                 /* Used to encode and decode messages as bytes */
-  uint32_t num_nads;
   char *nad_hndl = NULL;
+  char *client_dbus_name = NULL;
+  unsigned char *msg_data;  /* Used to encode and decode messages as bytes */
+  uint32_t num_nads;
   mmclient_nad_inst_t nad_inst;
   mmclient_nad_status_t nad_status;
   mmclient_status_t nad_rel_status;
   nad_cb_info_t nad_ind;
-  DBusMessageIter iter_struct;
 
   if (MSG_ID_INVALID == msg_id || !args)
   {
@@ -329,7 +329,31 @@ static int mmclient_process_nad_srvc_msgs
   {
   case MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ:
     {
-      /* Nothing to do */
+      /* Encode the client dbus name to the message for server side bookeeping */
+      if (TYPE_ENCODE == enc_type)
+      {
+        client_dbus_name = (char*) data;
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &client_dbus_name))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_NAD, msg_id);
+          goto bail;
+        }
+      } /* encode */
+      else
+      {
+        if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &client_dbus_name);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        strncpy(((char *) data), client_dbus_name, MMCLIENT_MAX_DBUS_NAME_LEN);
+      } /* decode */
     }
 
     break; /* case MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ */

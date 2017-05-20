@@ -314,11 +314,11 @@ bail:
 
 
 /*============================================================================
-  FUNCTION: mmclient_dbus_register_signals
+  FUNCTION: mmclient_dbus_unregister_signals
 ============================================================================*/
 /*!
 @brief
-  Helper function to register for signals
+  Helper function to unregister for signals
 */
 /*==========================================================================*/
 static int mmclient_dbus_unregister_signals(DBusError *error)
@@ -351,6 +351,54 @@ static int mmclient_dbus_unregister_signals(DBusError *error)
   dbus_bus_remove_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to remove match");
 
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_DATA_CALL_INFO_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SIM_AVAILABILITY_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SIM_PROPERTIES_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NW_REG_PROPERTIES_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_NW_REG_SCAN_OPERATORS_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_BW_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
   rc = MM_SUCCESS;
 
 bail:
@@ -372,8 +420,6 @@ static void mmclient_dbus_dispatch_msg(DBusConnection *conn)
     MMCLIENT_LOG_ERR("%s(): invalid connection object!\n", __func__);
     goto bail;
   }
-
-  MMCLIENT_LOG_LOW("%s(): dispatching data...\n", __func__);
 
   /* Till there is data remaining on the DBus continue to dispatch */
   while (DBUS_DISPATCH_DATA_REMAINS == dbus_connection_get_dispatch_status(conn))
@@ -1267,46 +1313,6 @@ void mmclient_dbus_clear_watch_list(void)
   }
 }
 
-static void mmclient_dbus_send_disconnect_msg(void)
-{
-  DBusMessage *message = NULL;
-  mmclient_msg_hdr_t *req_msg_hdr = NULL;
-  int ret;
-
-  if (!conn_state || !conn_state->conn)
-  {
-    MMCLIENT_LOG_ERR("%s(): connection is invalid. May have already been disconnected\n", __func__);
-    return;
-  }
-
-  MMCLIENT_LOG_LOW("%s(): entry\n", __func__);
-
-  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_MDMMGR_CLIENT_DISCONNECT, NULL);
-  if (!message)
-  {
-    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
-    return;
-  }
-
-  dbus_message_set_no_reply(message, TRUE);
-
-  req_msg_hdr = mmclient_get_msg_hdr();
-  req_msg_hdr->srvc_id = SRVC_ID_MDMMGR;
-  req_msg_hdr->msg_id = MSG_ID_MDMMGR_CLIENT_DISCONNECT;
-  req_msg_hdr->client_id = conn_state->client_id;
-
-  ret = mmclient_dbus_send_msg(conn_state->conn, message, req_msg_hdr, TYPE_REQUEST, NULL);
-  if (MM_SUCCESS != ret)
-  {
-    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
-    goto bail;
-  }
-
-bail:
-  dbus_message_unref(message);
-  mmclient_free_msg_hdr(req_msg_hdr);
-}
-
 /*============================================================================
   FUNCTION: mmclient_dbus_signal_hdlr
 ============================================================================*/
@@ -1633,9 +1639,6 @@ int mmclient_dbus_deinit()
      the state */
   if (connection_active)
   {
-    /* Send disconnect signal to the server so that proper cleanup happens on the other side */
-    mmclient_dbus_send_disconnect_msg();
-
     /* Write something on the pipe fd to unblock select in the signal thread and exit */
     wrt = write(signal_thrd_fd[1], &ch, 1);
     if (wrt == -1)

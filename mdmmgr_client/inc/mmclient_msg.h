@@ -48,13 +48,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MM_SUCCESS 1
 #define MM_FAILURE 0
 
-#define MMCLIENT_MAX_NAD_HNDL_LEN 25
-#define MMCLIENT_INVALID_NAD_HNDL "nad_invalid"
-#define MMCLIENT_MAX_DATA_HNDL_LEN  25
+#define MMCLIENT_INVALID_NAD_HNDL    "nad_invalid"
+#define MMCLIENT_MAX_DATA_HNDL_LEN   25
 #define MMCLIENT_MAX_NW_REG_HNDL_LEN 25
 #define MMCLIENT_MAX_SIM_HNDL_LEN    25
-#define MMCLIENT_INVALID_IP_ADDR "ipaddr_invalid"
-#define MMCLIENT_INVALID_PROFILE ((unsigned int)0xFFFFFFFF)
+#define MMCLIENT_INVALID_IP_ADDR     "ipaddr_invalid"
+#define MMCLIENT_INVALID_PROFILE     ((unsigned int)0xFFFFFFFF)
 
 typedef enum
 {

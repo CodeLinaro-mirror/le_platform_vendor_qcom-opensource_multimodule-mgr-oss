@@ -50,7 +50,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 typedef uint8_t boolean;
 
-#define MMCLIENT_MAX_DATA_HNDL_LEN  25
 #define MMCLIENT_MAX_DATA_CLIENT  (10)
 
 typedef struct
@@ -1510,7 +1509,35 @@ mmclient_status_t mmclient_profile_set_initial_attach
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
+}
 
+/*===========================================================================
+  FUNCTION  mmclient_data_cleanup_state
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
+int mmclient_data_cleanup_state(void)
+{
+  int i = 0;
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up data state...", __func__);
+
+  for (i = 0; i < MMCLIENT_MAX_DATA_CLIENT; i++)
+  {
+    mm_ds_client_info[i].valid =            FALSE;
+    mm_ds_client_info[i].st_hndl =          NULL;
+    mm_ds_client_info[i].mmclient_cb_func = NULL;
+    mm_ds_client_info[i].user_data =        NULL;
+  }
+
+  return MM_SUCCESS;
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
