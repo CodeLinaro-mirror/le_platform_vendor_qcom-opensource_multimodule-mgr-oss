@@ -371,7 +371,7 @@ mmclient_status_t mmclient_data_start_call
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_data_call_param_info_ptr_t data_call_param;
+  mmclient_data_call_param_info_t data_call_param;
 
   memset(&data_call_param, 0, sizeof(data_call_param));
 
@@ -407,25 +407,19 @@ mmclient_status_t mmclient_data_start_call
     msg_hdr->msg_id = MSG_ID_DATA_START_CALL_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
 
-    /*snprintf(data_call_param.data_hndl,
-               MMCLIENT_MAX_DATA_HNDL_LEN,
-               mm_ds_client_info[i].data_hndl); */
+    strncpy((char *)data_call_param.data_hndl,
+            (char *)mm_ds_client_info[i].data_hndl,
+            MMCLIENT_MAX_DATA_HNDL_LEN);
 
-    data_call_param.data_hndl    = mm_ds_client_info[i].data_hndl;
-    data_call_param.ip_family    = (call_params->ip_family);
-    data_call_param.auth_pref    = (call_params->auth_pref);
-    data_call_param.tech_pref    = (call_params->tech_pref);
-    data_call_param.apn_name     = call_params->apn_name;
-    data_call_param.user_name    = call_params->user_name;
-    data_call_param.password     = call_params->password;
+   data_call_param.call_params = *((mmclient_call_params_t *)call_params);
 
     MMCLIENT_LOG_LOW("%s(): CLIENT DATA handle     %s!\n", __func__, (data_call_param.data_hndl));
-    MMCLIENT_LOG_LOW("%s(): CLIENT IP family       %d!\n", __func__, (data_call_param.ip_family));
-    MMCLIENT_LOG_LOW("%s(): CLIENT tech pref       %d!\n", __func__, (data_call_param.tech_pref));
-    MMCLIENT_LOG_LOW("%s(): CLIENT auth pref       %d!\n", __func__, (data_call_param.auth_pref));
-    MMCLIENT_LOG_LOW("%s(): CLIENT apn name        %s!\n", __func__, (data_call_param.apn_name));
-    MMCLIENT_LOG_LOW("%s(): CLIENT User name       %s!\n", __func__, (data_call_param.user_name));
-    MMCLIENT_LOG_LOW("%s(): CLIENT password        %s!\n", __func__, (data_call_param.password));
+    MMCLIENT_LOG_LOW("%s(): CLIENT IP family       %d!\n", __func__, (data_call_param.call_params.ip_family));
+    MMCLIENT_LOG_LOW("%s(): CLIENT tech pref       %d!\n", __func__, (data_call_param.call_params.tech_pref));
+    MMCLIENT_LOG_LOW("%s(): CLIENT auth pref       %d!\n", __func__, (data_call_param.call_params.auth_pref));
+    MMCLIENT_LOG_LOW("%s(): CLIENT apn name        %s!\n", __func__, (data_call_param.call_params.apn_name));
+    MMCLIENT_LOG_LOW("%s(): CLIENT User name       %s!\n", __func__, (data_call_param.call_params.user_name));
+    MMCLIENT_LOG_LOW("%s(): CLIENT password        %s!\n", __func__, (data_call_param.call_params.password));
 
     ret = mmclient_dbus_send_msg_sync( conn,
                                        message,
@@ -1050,7 +1044,9 @@ mmclient_status_t mmclient_profile_query
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_data_call_param_info_ptr_t data_profile_param;
+  mmclient_prof_param_t  profile_param;
+  int bytes = 0;
+  memset(&profile_param, 0, sizeof(profile_param));
 
   /* Send message via DBUS */
   MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
@@ -1073,21 +1069,24 @@ mmclient_status_t mmclient_profile_query
   msg_hdr->msg_id = MSG_ID_PROFILE_QUERY_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  data_profile_param.data_hndl    = (unsigned char*) nad_hndl;
-  data_profile_param.ip_family    = profile_params->ip_family;
-  data_profile_param.auth_pref    = profile_params->auth_pref;
-  data_profile_param.tech_pref    = profile_params->tech_pref;
-  data_profile_param.apn_name     = profile_params->apn_name;
-  data_profile_param.user_name    = profile_params->user_name;
-  data_profile_param.password     = profile_params->password;
+  bytes = snprintf((char *)profile_param.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  profile_param.prof_param = *((mmclient_profile_params_t *)profile_params);
 
   MMCLIENT_LOG_ERR("%s(): Profile Query for nad handle [%s]!\n",
-                   __func__, data_profile_param.data_hndl);
+                   __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
                                      msg_hdr,
-                                     (void*) &data_profile_param,
+                                     (void*) &profile_param,
                                      (void*) prof_num);
 
   MMCLIENT_LOG_MED("%s(): Profile number returned for query [%u]!\n",
@@ -1147,7 +1146,10 @@ mmclient_status_t mmclient_profile_create
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_data_call_param_info_ptr_t data_profile_param;
+  mmclient_data_call_param_info_t  data_profile_param;
+  mmclient_prof_param_t            profile_param;
+  int bytes = 0;
+  memset(&profile_param, 0, sizeof(profile_param));
 
   /* Send message via DBUS */
     MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
@@ -1170,21 +1172,24 @@ mmclient_status_t mmclient_profile_create
   msg_hdr->msg_id = MSG_ID_PROFILE_CREATE_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  data_profile_param.data_hndl    = (unsigned char*) nad_hndl;
-  data_profile_param.ip_family    = profile_params->ip_family;
-  data_profile_param.auth_pref    = profile_params->auth_pref;
-  data_profile_param.tech_pref    = profile_params->tech_pref;
-  data_profile_param.apn_name     = profile_params->apn_name;
-  data_profile_param.user_name    = profile_params->user_name;
-  data_profile_param.password     = profile_params->password;
+  bytes = snprintf((char *)profile_param.nad_hndl,
+                   MMCLIENT_MAX_NAD_HNDL_LEN,
+                   "%s",
+                   (char *)nad_hndl);
+  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+  }
+
+  profile_param.prof_param = *((mmclient_profile_params_t *)profile_params);
 
   MMCLIENT_LOG_ERR("%s(): Profile Creation for nad handle [%s]!\n",
-                   __func__, data_profile_param.data_hndl);
+                   __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
                                      msg_hdr,
-                                     (void*) &data_profile_param,
+                                     (void*) &profile_param,
                                      (void*) prof_num);
 
   MMCLIENT_LOG_MED("%s(): Profile number returned for creation [%u]!\n",

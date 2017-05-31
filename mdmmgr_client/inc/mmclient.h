@@ -36,7 +36,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
-
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -358,34 +357,6 @@ typedef struct
   unsigned char      dnss_addr_v6[MMCLIENT_STR_V6_BUF_SIZE];
 
 } mmclient_call_info_formatter_t;
-
-typedef struct
-{
-  unsigned char      *iface;
-  uint32_t           num_addrs;
-  uint32_t           valid_v4;
-  uint32_t           valid_v6;
-
-  /*V4*/
-  uint32_t           ip_type_v4;
-  unsigned char      *iface_addr_v4;
-  uint32_t           iface_mask_v4;
-  unsigned char      *gtwy_addr_v4;
-  uint32_t           gtwy_mask_v4;
-  unsigned char      *dnsp_addr_v4;
-  unsigned char      *dnss_addr_v4;
-
-  /*V6*/
-  uint32_t           ip_type_v6;
-  unsigned char      *iface_addr_v6;
-  uint32_t           iface_mask_v6;
-  unsigned char      *gtwy_addr_v6;
-  uint32_t           gtwy_mask_v6;
-  unsigned char      *dnsp_addr_v6;
-  unsigned char      *dnss_addr_v6;
-
-} mmclient_call_info_formatter_ptr_t;
-
 
 typedef struct
 {

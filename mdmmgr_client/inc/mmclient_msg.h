@@ -325,18 +325,6 @@ typedef struct
   mmclient_call_params_t   call_params;
 }mmclient_data_call_param_info_t;
 
-/*Data call params pointer stuct*/
-typedef struct
-{
-  unsigned char        *data_hndl;
-  mmclient_ip_family_t  ip_family;
-  mmclient_tech_pref_t  tech_pref;
-  mmclient_auth_pref_t  auth_pref;
-  unsigned char        *apn_name;
-  unsigned char        *user_name;
-  unsigned char        *password;
-}mmclient_data_call_param_info_ptr_t;
-
 /*Data call params cb struct*/
 typedef struct
 {
