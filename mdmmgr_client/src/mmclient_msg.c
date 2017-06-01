@@ -55,6 +55,8 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ, METHOD_GET_NUM_NAD_INSTANCES },
   { MSG_ID_NAD_GET_NAD_HNDL_REQ,          METHOD_GET_NAD_HANDLE },
   { MSG_ID_NAD_GET_NAD_STATUS_REQ,        METHOD_GET_NAD_STATUS },
+  { MSG_ID_NAD_SET_NAD_STATUS_REQ,        METHOD_SET_NAD_STATUS },
+  { MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ,   METHOD_GET_NAD_DEVICE_INFO },
   { MSG_ID_NAD_RELEASE_NAD_HNDL_REQ,      METHOD_RELEASE_NAD_HANDLE },
   { MSG_ID_NAD_SYS_IND,                   SIGNAL_NAD_SYS_IND },
   { MSG_ID_NAD_STATUS_CHANGE_IND,         SIGNAL_NAD_STATUS_CHANGE_IND },
@@ -79,6 +81,7 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ, METHOD_NW_REG_GET_RADIO_SETTINGS },
   { MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ, METHOD_NW_REG_SET_RADIO_SETTINGS },
   { MSG_ID_NW_REG_REGISTER_IND_REQ,       METHOD_NW_REG_PROPERTIES_REGISTER_IND },
+  { MSG_ID_NW_REG_GET_NETWORK_TIME_REQ,   METHOD_NW_REG_GET_NETWORK_TIME },
   { MSG_ID_NW_REG_PROPERTIES_IND,         SIGNAL_NW_REG_PROPERTIES_IND },
   { MSG_ID_NW_REG_SCAN_OPERATORS_IND,     SIGNAL_NW_REG_SCAN_OPERATORS_IND },
   { MSG_ID_SIM_GET_SRVC_HNDL_REQ,         METHOD_SIM_GET_SRVC_HNDL },
@@ -315,6 +318,12 @@ static int mmclient_process_nad_srvc_msgs
   mmclient_status_t nad_rel_status;
   nad_cb_info_t nad_ind;
 
+  mmclient_nad_status_params_t nad_status_params;
+  mmclient_status_t            nad_status_res;
+  mmclient_nad_device_info_t   nad_dev_info;
+  unsigned char buffer_nad_status[sizeof(mmclient_nad_status_params_t)];
+  unsigned char buffer_nad_dev_info[sizeof(mmclient_nad_device_info_t)];
+
   if (MSG_ID_INVALID == msg_id || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
@@ -454,8 +463,7 @@ static int mmclient_process_nad_srvc_msgs
           goto bail;
         }
 
-        /* TODO: Replace all magic numbers */
-        strncpy(((char *) data), nad_hndl, 25);
+        strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
       }
     }
 
@@ -487,8 +495,7 @@ static int mmclient_process_nad_srvc_msgs
           goto bail;
         }
 
-        /* TODO: Replace all magic numbers */
-        strncpy(((char *) data), nad_hndl, 25);
+        strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
       }
     }
 
@@ -525,6 +532,157 @@ static int mmclient_process_nad_srvc_msgs
 
     break; /* case MSG_ID_NAD_GET_NAD_STATUS_RESP */
 
+  case MSG_ID_NAD_SET_NAD_STATUS_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char *msg_data;
+        memcpy(buffer_nad_status, data, sizeof(mmclient_nad_status_params_t));
+        msg_data = buffer_nad_status;
+
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                 msg_data,
+                                                                 sizeof(mmclient_nad_status_params_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* Type encode*/
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload;
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                 &msg_payload,
+                                                                 sizeof(mmclient_nad_status_params_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        nad_status_params = *((mmclient_nad_status_params_t*) msg_payload);
+
+        MMCLIENT_LOG_ERR("%s(): Decoded param struct: nad_hndl=%s nad_status=%d\n", __func__,
+                         nad_status_params.nad_hndl,
+                         nad_status_params.nad_status);
+
+        /* Copy the content locally */
+        *( (mmclient_nad_status_params_t*) data ) = nad_status_params;
+      } /* Type decode*/
+    }
+
+    break; /* case MSG_ID_NAD_SET_NAD_STATUS_REQ */
+
+  case MSG_ID_NAD_SET_NAD_STATUS_RESP:
+    {
+       if (TYPE_ENCODE == enc_type)
+      {
+        nad_status_res = *((mmclient_status_t*) data);
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_INT32, &nad_status_res))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_NAD, msg_id);
+          goto bail;
+        }
+      }
+      else if (TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &nad_status_res);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected arguments received!\n", __func__);
+          goto bail;
+        }
+
+        *( (mmclient_status_t*) data) = nad_status_res;
+      }
+
+    }
+
+    break; /* case MSG_ID_NAD_SET_NAD_STATUS_RESP */
+
+  case MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        /* Send the NAD handle */
+        nad_hndl = (char*) data;
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_NAD, msg_id);
+          goto bail;
+        }
+      }
+
+      if (TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &nad_hndl);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
+      }
+    }
+
+    break; /* case MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ */
+
+  case MSG_ID_NAD_GET_NAD_DEVICE_INFO_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char *msg_data;
+        memcpy(buffer_nad_dev_info, data, sizeof(mmclient_nad_device_info_t));
+        msg_data = buffer_nad_dev_info;
+
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                 msg_data,
+                                                                 sizeof(mmclient_nad_device_info_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+      } /* Type encode*/
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload;
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                 &msg_payload,
+                                                                 sizeof(mmclient_nad_device_info_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        nad_dev_info = *((mmclient_nad_device_info_t*) msg_payload);
+
+        MMCLIENT_LOG_LOW("%s(): Decoded param struct: nad_dev_info:\n", __func__);
+        MMCLIENT_LOG_LOW("%s(): device_info->validity_mask: 0x%x\n",
+                         __func__, nad_dev_info.validity_mask);
+        MMCLIENT_LOG_LOW("%s():   IMEI: %s\n",
+                         __func__, nad_dev_info.imei);
+        MMCLIENT_LOG_LOW("%s():   MEID: %s\n",
+                         __func__, nad_dev_info.meid);
+        MMCLIENT_LOG_LOW("%s():   sw_version: %s\n",
+                         __func__, nad_dev_info.sw_version);
+
+
+        /* Copy the content locally */
+        *( (mmclient_nad_device_info_t*) data ) = nad_dev_info;
+      } /* Type decode*/
+    }
+
+    break; /* case MSG_ID_NAD_GET_NAD_DEVICE_INFO_RESP */
+
   case MSG_ID_NAD_RELEASE_NAD_HNDL_REQ:
     {
       if (TYPE_ENCODE == enc_type)
@@ -553,7 +711,7 @@ static int mmclient_process_nad_srvc_msgs
           goto bail;
         }
 
-        strncpy(((char *) data), nad_hndl, 25);
+        strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
       }
     }
 
@@ -2632,6 +2790,7 @@ static int mmclient_process_nw_reg_srvc_msgs
   mmclient_nw_reg_radio_settings_t        nw_reg_radio_settings;
   mmclient_nw_reg_radio_settings_params_t nw_reg_radio_settings_params;
   mmclient_attach_info_params_t           attach_params;
+  mmclient_nw_reg_time_t                  network_time;
   mmclient_status_t nw_reg_rel_status;
   mmclient_status_t nw_reg_reg_ind_status;
   mmclient_status_t nw_reg_register_status;
@@ -2650,6 +2809,7 @@ static int mmclient_process_nw_reg_srvc_msgs
   unsigned char buffer_nw_reg_scan_cb_ind[sizeof(nw_reg_cb_scan_operators_params_t)];
   unsigned char buffer_props[sizeof(mmclient_nw_reg_properties_t)];
   unsigned char buffer_scan[sizeof(mmclient_nw_reg_scanned_operators_t)];
+  unsigned char buffer_network_time[sizeof(mmclient_nw_reg_time_t)];
 
   DBusMessageIter iter_struct;
 
@@ -3251,6 +3411,78 @@ static int mmclient_process_nw_reg_srvc_msgs
 
       break; /* case MSG_ID_NW_REG_PROPERTIES_REGISTER_IND_RESP */
 
+    case MSG_ID_NW_REG_GET_NETWORK_TIME_REQ:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          nw_reg_hndl = (char*)data;
+          MMCLIENT_LOG_MED("%s(): Querying nw reg network time on NW Reg hndl %s\n",
+                           __func__, nw_reg_hndl);
+          if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                             __func__, SRVC_ID_NW_REG, msg_id);
+            goto bail;
+          }
+        }
+        else if(TYPE_DECODE == enc_type)
+        {
+          /* DBus low-level library does not provide a good mechanism to send void pointers
+          as a result we will encode the char* nad_hndl pointer as DBUS_TYPE_STRING */
+          if (DBUS_TYPE_STRING  == dbus_message_iter_get_arg_type(args))
+          {
+            dbus_message_iter_get_basic(args, &nw_reg_hndl);
+          }
+          else
+          {
+            MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+            goto bail;
+          }
+
+          MMCLIENT_LOG_MED("%s(): NW Reg handle to query network time with: %s\n",
+                           __func__, nw_reg_hndl);
+          strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
+        }
+      }
+
+      break; /* case MSG_ID_NW_REG_GET_NETWORK_TIME_REQ */
+
+    case MSG_ID_NW_REG_GET_NETWORK_TIME_RESP:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+          memcpy(buffer_network_time, data, sizeof(mmclient_nw_reg_time_t));
+          msg_data = buffer_network_time;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_nw_reg_time_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_nw_reg_time_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          network_time = *((mmclient_nw_reg_time_t*) msg_payload);
+
+          /* Copy the content locally */
+          *( (mmclient_nw_reg_time_t*) data ) = network_time;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_NW_REG_GET_NETWORK_TIME_RESP */
+
     case MSG_ID_ATTACH_GET_STATUS_REQ:
       {
         if (TYPE_ENCODE == enc_type)
@@ -3393,7 +3625,7 @@ static int mmclient_process_nw_reg_srvc_msgs
 
       }
 
-      break; /* case MSG_ID_NW_REG_GET_RADIO_SETTINGS_RESP */
+      break; /* case MSG_ID_NW_REG_SET_ATTACH_RESP */
 
     case MSG_ID_NW_REG_PROPERTIES_IND:
       {

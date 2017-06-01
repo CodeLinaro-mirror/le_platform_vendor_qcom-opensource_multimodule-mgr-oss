@@ -574,6 +574,217 @@ bail:
 }
 
 /*===========================================================================
+  FUNCTION  mmclient_set_nad_status
+===========================================================================*/
+/*!
+@brief
+  Function to set the status (operating mode) of a given NAD
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl   - NAD handle
+@arg nad_status - status of the NAD
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_set_nad_status
+(
+  mmclient_nad_hndl_t   nad_hndl,
+  mmclient_nad_status_t nad_status
+)
+{
+  int                          ret, reti = MM_FAILURE;
+  mmclient_status_t            rc = MMCLIENT_FAILURE;
+  mmclient_msg_hdr_t           *msg_hdr  = NULL;
+  DBusConnection               *conn     = NULL;
+  DBusMessage                  *message  = NULL;
+  mmclient_dbus_state_t        *dbus_client_state = NULL;
+  mmclient_nad_status_params_t nad_status_params;
+
+  if (!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid parameters!\n", __func__);
+    goto bail;
+  }
+
+  if (MMCLIENT_NAD_STATUS_UNKNOWN == nad_status)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params - MMCLIENT_NAD_STATUS_UNKNOWN\n", __func__);
+    goto bail;
+  }
+  else if (MMCLIENT_NAD_OFFLINE == nad_status)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params - setting NAD to offline is unsupported\n", __func__);
+    goto bail;
+  }
+
+  if (!mmclient_lookup_nad_info(nad_hndl))
+  {
+    MMCLIENT_LOG_MED("%s(): NAD handle does not exist!\n", __func__);
+    goto bail;
+  }
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get empty message */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NAD_SET_NAD_STATUS_REQ, NULL);
+  if (!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Fill header information */
+  msg_hdr = mmclient_get_msg_hdr();
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
+
+  msg_hdr->srvc_id = SRVC_ID_NAD;
+  msg_hdr->msg_id = MSG_ID_NAD_SET_NAD_STATUS_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(nad_status_params.nad_hndl,
+          nad_hndl,
+          MMCLIENT_MAX_NAD_HNDL_LEN);
+  nad_status_params.nad_status = nad_status;
+
+  ret = mmclient_dbus_send_msg_sync( conn,
+                                     message,
+                                     msg_hdr,
+                                     (void*)&nad_status_params,
+                                     (void*)&reti );
+
+  if(ret == MM_SUCCESS)
+  {
+    if(reti == MM_SUCCESS)
+    {
+      MMCLIENT_LOG_MED("%s(): Set nad status request succeeded - status=%d\n",
+                       __func__, nad_status);
+      rc = MMCLIENT_SUCCESS;
+    }
+  }
+
+bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  return rc;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_get_nad_device_info
+===========================================================================*/
+/*!
+@brief
+  Function to get the device info from a given NAD
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl     - NAD handle
+@arg *device_info - output param containing IMEI, MEID, and sw_version strings
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_get_nad_device_info
+(
+  mmclient_nad_hndl_t        nad_hndl,
+  mmclient_nad_device_info_t *device_info
+)
+{
+  int                    reti = MM_FAILURE;
+  mmclient_status_t      rc = MMCLIENT_FAILURE;
+  mmclient_msg_hdr_t     *msg_hdr  = NULL;
+  DBusConnection         *conn     = NULL;
+  DBusMessage            *message  = NULL;
+  mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  if (!nad_hndl || !device_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid parameters!\n", __func__);
+    goto bail;
+  }
+
+  if (!mmclient_lookup_nad_info(nad_hndl))
+  {
+    MMCLIENT_LOG_MED("%s(): NAD handle does not exist!\n", __func__);
+    goto bail;
+  }
+
+  /* Send message via DBUS */
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+
+  /* Get empty message */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ, NULL);
+  if (!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Fill header information */
+  msg_hdr = mmclient_get_msg_hdr();
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
+
+  msg_hdr->srvc_id = SRVC_ID_NAD;
+  msg_hdr->msg_id = MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  device_info->validity_mask = 0;
+  /* Send the message */
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                   (void *) nad_hndl, (void *) device_info);
+
+  if (MM_SUCCESS != reti)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    goto bail;
+  }
+
+  MMCLIENT_LOG_MED("%s(): device_info->validity_mask: 0x%x\n",
+                   __func__, device_info->validity_mask);
+  MMCLIENT_LOG_MED("%s():   IMEI: %s\n",
+                   __func__, device_info->imei);
+  MMCLIENT_LOG_MED("%s():   MEID: %s\n",
+                   __func__, device_info->meid);
+  MMCLIENT_LOG_MED("%s():   sw_version: %s\n",
+                   __func__, device_info->sw_version);
+
+  if (device_info->validity_mask == 0)
+  {
+    MMCLIENT_LOG_ERR("%s(): device info invalid - nothing set on server\n", __func__);
+    goto bail;
+  }
+
+  rc = MMCLIENT_SUCCESS;
+
+bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  return rc;
+}
+
+/*===========================================================================
   FUNCTION  mmclient_release_nad_handle
 ===========================================================================*/
 /*!

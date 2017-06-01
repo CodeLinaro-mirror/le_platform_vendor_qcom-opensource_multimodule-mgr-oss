@@ -1014,6 +1014,107 @@ bail:
   return MMCLIENT_FAILURE;
 }
 
+
+/*===========================================================================
+  FUNCTION  mmclient_nw_reg_get_network_time
+===========================================================================*/
+/*!
+@brief
+  Function to get the network time
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nw_reg_hndl - Network registration handle
+@arg *network_time - current network time
+
+@note
+  Dependencies
+    - mmclient_nw_reg_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_nw_reg_get_network_time
+(
+  mmclient_nw_reg_hndl_t nw_reg_hndl,
+  mmclient_nw_reg_time_t *network_time
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  if(!nw_reg_hndl || !network_time)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
+  {
+    if(mm_nw_reg_client_info[i].valid &&
+        mm_nw_reg_client_info[i].st_hndl == nw_reg_hndl)
+       break;
+  }
+
+  if(i == MMCLIENT_MAX_NW_REG_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_NETWORK_TIME_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_NW_REG;
+  msg_hdr->msg_id = MSG_ID_NW_REG_GET_NETWORK_TIME_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    (void*) network_time);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
 /*===========================================================================
   FUNCTION  mmclient_nw_reg_properties_hdlr
 ===========================================================================*/

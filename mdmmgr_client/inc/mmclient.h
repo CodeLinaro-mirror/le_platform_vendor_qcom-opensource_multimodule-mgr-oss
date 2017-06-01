@@ -36,6 +36,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -62,6 +63,11 @@ typedef void *mmclient_hndl_t;
 /*============================================================================
                              NAD DEFS
 ============================================================================*/
+
+#define MMCLIENT_IMEI_LEN       (32)
+#define MMCLIENT_MEID_LEN       (32)
+#define MMCLIENT_SW_VERSION_LEN (128)
+
 /* Opaque handle to the NAD (Network Access Device) instance */
 typedef mmclient_hndl_t mmclient_nad_hndl_t;
 
@@ -77,7 +83,9 @@ typedef enum
 {
   MMCLIENT_NAD_STATUS_UNKNOWN,
   MMCLIENT_NAD_OFFLINE,
-  MMCLIENT_NAD_ONLINE
+  MMCLIENT_NAD_ONLINE,
+  MMCLIENT_NAD_FORCE_DETACH,
+  MMCLIENT_NAD_SHUTDOWN
 } mmclient_nad_status_t;
 
 typedef enum
@@ -108,6 +116,23 @@ typedef struct
   mmclient_sys_cb_func_t   cb;
   void                     *userdata;
 } mmclient_sys_cb_info_t;
+
+typedef uint32_t mmclient_nad_info_validity_mask_t;
+
+#define MMCLIENT_NAD_IMEI_MASK        0x01
+#define MMCLIENT_NAD_MEID_MASK        0x02
+#define MMCLIENT_NAD_SW_VERSION_MASK  0x04
+
+typedef struct
+{
+  char                              imei[MMCLIENT_IMEI_LEN+1];
+  char                              meid[MMCLIENT_MEID_LEN+1];
+  char                              sw_version[MMCLIENT_SW_VERSION_LEN+1];
+  mmclient_nad_info_validity_mask_t validity_mask;
+} mmclient_nad_device_info_t;
+
+
+typedef uint64_t mmclient_nad_time_t;
 
 /*===========================================================================
   FUNCTION  mmclient_get_num_nad_instances
@@ -182,6 +207,62 @@ mmclient_status_t mmclient_get_nad_status
 (
   mmclient_nad_hndl_t   nad_hndl,
   mmclient_nad_status_t *nad_status
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_set_nad_status
+===========================================================================*/
+/*!
+@brief
+  Function to set the status (operating mode) of a given NAD
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl   - NAD handle
+@arg nad_status - status of the NAD
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_set_nad_status
+(
+  mmclient_nad_hndl_t   nad_hndl,
+  mmclient_nad_status_t nad_status
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_get_nad_device_info
+===========================================================================*/
+/*!
+@brief
+  Function to get the device info from a given NAD
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl     - NAD handle
+@arg *device_info - output param containing IMEI, MEID, and sw_version strings
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_get_nad_device_info
+(
+  mmclient_nad_hndl_t        nad_hndl,
+  mmclient_nad_device_info_t *device_info
 );
 
 /*===========================================================================
@@ -965,6 +1046,35 @@ typedef struct
   mmclient_nw_reg_radio_settings_umts_band_t     umts_band;
 } mmclient_nw_reg_radio_settings_t;
 
+typedef enum
+{
+  MMCLIENT_TIME_SOURCE_UNKNOWN,
+  MMCLIENT_TIME_SOURCE_CDMA_1X,
+  MMCLIENT_TIME_SOURCE_CDMA_1XEVDO,
+  MMCLIENT_TIME_SOURCE_GSM,
+  MMCLIENT_TIME_SOURCE_UMTS,
+  MMCLIENT_TIME_SOURCE_LTE,
+  MMCLIENT_TIME_SOURCE_TDSCMA
+} mmclient_nw_reg_time_source_t;
+
+typedef struct
+{
+  uint16_t year;          /* Year - such as 2017 */
+  uint8_t  month;         /* Month - 1 is January and 12 is December. */
+  uint8_t  day;           /* Day - Range: 1 to 31 */
+  uint8_t  hour;          /* Hour - Range: 0 to 23 */
+  uint8_t  minute;        /* Minute - Range: 0 to 59 */
+  uint8_t  second;        /* Second - Range: 0 to 59 */
+  uint8_t  day_of_week;   /* Day of the week - 0 is Monday and 6 is Sunday. */
+  int8_t   time_zone;     /* Time zone offset from Universal Time i.e., the difference
+                             between local time and Universal time, in
+                             increments of 15 min (signed value).*/
+  uint8_t  daylt_sav_adj; /* Daylight saving adjustment in hours.
+                             Possible values: 0, 1, and 2. This field is ignored if
+                             radio_if is MMCLIENT_TIME_SOURCE_CDMA_1XEVDO. */
+  mmclient_nw_reg_time_source_t time_source; /* Radio interface - Source of time info */
+} mmclient_nw_reg_time_t;
+
 typedef void (*mmclient_nw_reg_ind_cb_fn_t)
 (
   mmclient_nw_reg_properties_t *nw_reg_properties,
@@ -1235,6 +1345,34 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
 (
   mmclient_nw_reg_hndl_t            nw_reg_hndl,
   mmclient_nw_reg_radio_settings_t  *radio_settings
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_nw_reg_get_network_time
+===========================================================================*/
+/*!
+@brief
+  Function to get the network time
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nw_reg_hndl - Network registration handle
+@arg *network_time - current network time
+
+@note
+  Dependencies
+    - mmclient_nw_reg_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_nw_reg_get_network_time
+(
+  mmclient_nw_reg_hndl_t nw_reg_hndl,
+  mmclient_nw_reg_time_t *network_time
 );
 
 /* Attached APIs */

@@ -66,6 +66,10 @@ typedef enum
   MSG_ID_NAD_GET_NAD_HNDL_RESP,
   MSG_ID_NAD_GET_NAD_STATUS_REQ,
   MSG_ID_NAD_GET_NAD_STATUS_RESP,
+  MSG_ID_NAD_SET_NAD_STATUS_REQ,
+  MSG_ID_NAD_SET_NAD_STATUS_RESP,
+  MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ,
+  MSG_ID_NAD_GET_NAD_DEVICE_INFO_RESP,
   MSG_ID_NAD_RELEASE_NAD_HNDL_REQ,
   MSG_ID_NAD_RELEASE_NAD_HNDL_RESP,
   MSG_ID_NAD_SYS_IND,
@@ -120,6 +124,8 @@ typedef enum
   MSG_ID_NW_REG_SET_RADIO_SETTINGS_RESP,
   MSG_ID_NW_REG_REGISTER_IND_REQ,
   MSG_ID_NW_REG_REGISTER_IND_RESP,
+  MSG_ID_NW_REG_GET_NETWORK_TIME_REQ,
+  MSG_ID_NW_REG_GET_NETWORK_TIME_RESP,
   MSG_ID_NW_REG_PROPERTIES_IND,
 
   /* SIM Management messages */
@@ -169,6 +175,8 @@ typedef enum
 #define METHOD_GET_NUM_NAD_INSTANCES            "mmclient_get_num_nad_instances"
 #define METHOD_GET_NAD_HANDLE                   "mmclient_get_nad_handle"
 #define METHOD_GET_NAD_STATUS                   "mmclient_get_nad_status"
+#define METHOD_SET_NAD_STATUS                   "mmclient_set_nad_status"
+#define METHOD_GET_NAD_DEVICE_INFO              "mmclient_get_nad_device_info"
 #define METHOD_RELEASE_NAD_HANDLE               "mmclient_release_nad_handle"
 #define SIGNAL_NAD_SYS_IND                      "mmclient_nad_sys_ind"
 #define SIGNAL_NAD_STATUS_CHANGE_IND            "mmclient_nad_status_change_ind"
@@ -197,6 +205,7 @@ typedef enum
 #define METHOD_NW_REG_GET_RADIO_SETTINGS        "mmclient_nw_reg_get_radio_settings"
 #define METHOD_NW_REG_SET_RADIO_SETTINGS        "mmclient_nw_reg_set_radio_settings"
 #define SIGNAL_NW_REG_PROPERTIES_IND            "mmclient_nw_reg_properties_ind"
+#define METHOD_NW_REG_GET_NETWORK_TIME          "mmclient_nw_reg_get_network_time"
 #define SIGNAL_NW_REG_SCAN_OPERATORS_IND        "mmclient_nw_reg_scan_operators_ind"
 
 #define METHOD_SIM_GET_SRVC_HNDL                "mmclient_sim_get_srvc_hndl"
@@ -275,6 +284,13 @@ typedef struct
   char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
   mmclient_sys_ind_info_t cb_info;
 } nad_cb_info_t;
+
+/* Set Nad status params */
+typedef struct
+{
+  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_nad_status_t nad_status;
+} mmclient_nad_status_params_t;
 
 typedef struct
 {
