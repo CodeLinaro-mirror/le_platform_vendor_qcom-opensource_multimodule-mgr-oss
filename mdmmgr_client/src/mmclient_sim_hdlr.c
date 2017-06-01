@@ -375,7 +375,7 @@ mmclient_status_t mmclient_sim_enter_pin
                                      msg_hdr,
                                      (void*) &enter_pin_params,
                                      (void*) &reti);
- 
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
@@ -593,7 +593,7 @@ mmclient_status_t mmclient_sim_reset_pin
                                      msg_hdr,
                                      (void*)&reset_pin_params,
                                      (void*)&reti);
- 
+
 
   if(ret != MM_SUCCESS)
   {
@@ -920,7 +920,7 @@ mmclient_status_t mmclient_sim_register_ind
   msg_hdr->msg_id = MSG_ID_SIM_REGISTER_IND_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  strncpy(register_ind_params.sim_hndl, 
+  strncpy(register_ind_params.sim_hndl,
           mm_sim_client_info[i].sim_hndl,
           MMCLIENT_MAX_SIM_HNDL_LEN);
   register_ind_params.validity_mask = validity_mask;
@@ -941,6 +941,349 @@ mmclient_status_t mmclient_sim_register_ind
       return MMCLIENT_SUCCESS;
     }
   }
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_read_record
+===========================================================================*/
+/*!
+@brief
+  Function to read a linear fixed/cyclic file from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+     record - record number in file - starting from 1
+     length - length of content to be read - 0 means read complete record
+@arg *sim_record_content - output param containing content of record and len
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_read_record
+(
+  mmclient_sim_hndl_t           sim_hndl,
+  mmclient_sim_file_info_t      *file_info_ptr,
+  uint16_t                      record,
+  uint16_t                      length,
+  mmclient_sim_record_content_t *sim_record_content
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  mmclient_sim_read_record_params_t read_record_params;
+
+  if(!sim_hndl || !file_info_ptr || !sim_record_content)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+        mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): No Matching sim handles found!\n", __func__);
+    goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_READ_RECORD_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_READ_RECORD_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(read_record_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(read_record_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
+  read_record_params.length = length;
+  read_record_params.record = record;
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__,
+                   mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) &read_record_params,
+                                    (void*) sim_record_content);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_read_transparent
+===========================================================================*/
+/*!
+@brief
+  Function to read a transparent file from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+     offset - offset of the read operation
+     length - length of content to be read - 0 means read complete record
+@arg *sim_transparent_content - output param containing content and len
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+
+mmclient_status_t mmclient_sim_read_transparent
+(
+  mmclient_sim_hndl_t                sim_hndl,
+  mmclient_sim_file_info_t           *file_info_ptr,
+  uint16_t                           offset,
+  uint16_t                           length,
+  mmclient_sim_transparent_content_t *sim_transparent_content
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  mmclient_sim_read_transparent_params_t read_transparent_params;
+
+  if(!sim_hndl || !file_info_ptr || !sim_transparent_content)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+        mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): No Matching sim handles found!\n", __func__);
+    goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_READ_TRANSPARENT_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_READ_TRANSPARENT_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(read_transparent_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(read_transparent_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
+  read_transparent_params.length = length;
+  read_transparent_params.offset = offset;
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) &read_transparent_params,
+                                    (void*) sim_transparent_content);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
+
+bail:
+  return MMCLIENT_FAILURE;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_get_file_attributes
+===========================================================================*/
+/*!
+@brief
+  Function to get the file attributes from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+@arg *sim_file_attributes - output param containing file attributes
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_get_file_attributes
+(
+  mmclient_sim_hndl_t                sim_hndl,
+  mmclient_sim_file_info_t           *file_info_ptr,
+  mmclient_sim_file_attributes_t     *sim_file_attributes
+)
+{
+  int i;
+  int ret = MM_FAILURE;
+  mmclient_dbus_state_t *dbus_client_state = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusMessage           *message = NULL;
+  DBusConnection        *conn = NULL;
+
+  mmclient_sim_get_file_attributes_params_t get_file_attrib_params;
+
+  if(!sim_hndl || !file_info_ptr || !sim_file_attributes)
+  {
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    goto bail;
+  }
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid &&
+        mm_sim_client_info[i].st_hndl == sim_hndl)
+      break;
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    MMCLIENT_LOG_ERR("%s(): No Matching sim handles found!\n", __func__);
+    goto bail;
+  }
+
+  dbus_client_state = mmclient_get_connection_state();
+  if (!dbus_client_state)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not get client object!\n", __func__);
+    goto bail;
+  }
+
+  conn = dbus_client_state->conn;
+  if (!conn)
+  {
+    MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
+    goto bail;
+  }
+
+  /* Get message object */
+  message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ, NULL);
+  if(!message)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
+    goto bail;
+  }
+
+  /* Prepare message reply */
+  msg_hdr = mmclient_get_msg_hdr();
+  msg_hdr->srvc_id = SRVC_ID_SIM;
+  msg_hdr->msg_id = MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ;
+  msg_hdr->client_id = dbus_client_state->client_id;
+
+  strncpy(get_file_attrib_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  memcpy(&(get_file_attrib_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
+
+  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+
+  ret = mmclient_dbus_send_msg_sync(conn,
+                                    message,
+                                    msg_hdr,
+                                    (void*) &get_file_attrib_params,
+                                    (void*) sim_file_attributes);
+
+  if(ret != MM_SUCCESS)
+  {
+    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    goto bail;
+  }
+
+  return MMCLIENT_SUCCESS;
 
 bail:
   return MMCLIENT_FAILURE;

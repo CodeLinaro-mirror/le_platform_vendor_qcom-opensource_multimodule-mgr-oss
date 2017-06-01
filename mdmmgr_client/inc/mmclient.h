@@ -1423,25 +1423,22 @@ typedef uint32_t mmclient_sim_properties_validity_mask_t;
 #define MMCLIENT_SIM_MNC_MASK            0x8
 #define MMCLIENT_SUB_NUMBERS_MASK        0x10
 #define MMCLIENT_PREF_LANG_MASK          0x20
-#define MMCLIENT_SERVICE_PROVIDER_NAME_MASK         0x40
-#define MMCLIENT_SERVICE_NUMS_MASK                  0x80
-#define MMCLIENT_PIN_REQUIRED_MASK                  0x100
-#define MMCLIENT_LOCKED_PINS_MASK                   0x200
-#define MMCLIENT_CARD_IDENTIFIER_MASK               0x400 /* ICCID */
-#define MMCLIENT_FIXED_DAILING_MASK                 0x800
-#define MMCLIENT_BARRED_DAILING_MASK                0x1000
-#define MMCLIENT_SIM_RETRIES_MASK                   0x2000
+#define MMCLIENT_SERVICE_PROVIDER_NAME_MASK 0x40
+#define MMCLIENT_SERVICE_NUMS_MASK          0x80
+#define MMCLIENT_PIN_REQUIRED_MASK          0x100
+#define MMCLIENT_LOCKED_PINS_MASK           0x200
+#define MMCLIENT_CARD_IDENTIFIER_MASK       0x400 /* ICCID */
+#define MMCLIENT_FIXED_DAILING_MASK         0x800
+#define MMCLIENT_BARRED_DAILING_MASK        0x1000
+#define MMCLIENT_SIM_RETRIES_MASK           0x2000
 
-#define MMCLIENT_SIM_SUB_NUM_MAX_DIGITS   (20) /* Dialing numbers can be up to 20 digits */
-#define MMCLIENT_SIM_SUB_NUMS_MAX_COUNT   (15) /* Todo: check this: at most 15 subscription numbers */
-#define MMCLIENT_SIM_SRVC_NUM_MAX_DIGITS  (20) /* Dialing numbers can be up to 20 digits */
-#define MMCLIENT_SIM_SRVC_NUMS_MAX_COUNT  (15) /* Todo: check this: at most 15 service numbers */
 #define MMCLIENT_SIM_SPN_LEN              (15)
 #define MMCLIENT_SIM_MAX_PREF_LANG_LEN    (30)
-#define MMCLIENT_SIM_MAX_SRVC_NUM_LEN     ((MMCLIENT_SIM_SRVC_NUM_MAX_DIGITS) * (MMCLIENT_SIM_SRVC_NUMS_MAX_COUNT))
-#define MMCLIENT_SIM_MAX_SUB_NUM_LEN      ((MMCLIENT_SIM_SUB_NUM_MAX_DIGITS) * (MMCLIENT_SIM_SUB_NUMS_MAX_COUNT))
 #define MMCLIENT_SIM_MAX_PINS             (16)
 #define MMCLIENT_SIM_ICCID_LEN            (20)
+#define MMCLIENT_SIM_TRANSPARENT_MAX_LEN  (4096)
+#define MMCLIENT_SIM_RECORD_MAX_LEN       (255)
+#define MMCLIENT_SIM_PATH_MAX             (10)
 
 typedef struct
 {
@@ -1469,8 +1466,49 @@ typedef struct
   uint8_t                                  barred_dialing_enabled;
   mmclient_sim_retry_pin_info_t            pin_retries;
   mmclient_sim_properties_validity_mask_t  validity_mask;
-  /* Todo: add sub numbers and service numbers */
 } mmclient_sim_properties_t;
+
+typedef struct
+{
+  uint16_t file_id;
+  uint32_t path_len;
+  uint8_t  path[MMCLIENT_SIM_PATH_MAX];
+  /* Complete path of the file, which
+     is a sequence block of 2 bytes (e.g., 0x3F00 0x7FFF). */
+} mmclient_sim_file_info_t;
+
+typedef struct
+{
+  uint8_t  content_valid;
+  uint8_t  content[MMCLIENT_SIM_RECORD_MAX_LEN];
+  uint16_t content_len;
+} mmclient_sim_record_content_t;
+
+typedef struct
+{
+  uint8_t  content_valid;
+  uint8_t  content[MMCLIENT_SIM_TRANSPARENT_MAX_LEN];
+  uint16_t content_len;
+} mmclient_sim_transparent_content_t;
+
+typedef enum
+{
+  MMCLIENT_SIM_FILE_TYPE_TRANSPARENT,
+  MMCLIENT_SIM_FILE_TYPE_CYCLIC,
+  MMCLIENT_SIM_FILE_TYPE_LINEAR_FIXED,
+  MMCLIENT_SIM_FILE_TYPE_DEDICATED_FILE,
+  MMCLIENT_SIM_FILE_TYPE_MASTER_FILE
+} mmclient_sim_file_type_t;
+
+typedef struct
+{
+  uint8_t                  file_attributes_valid; /* True if below are valid */
+  uint16_t                 file_size;
+  uint16_t                 file_id;
+  mmclient_sim_file_type_t file_type;
+  uint16_t                 rec_size; /* linear-fixed and cyclic files only */
+  uint16_t                 rec_count; /* liner-fixed files only */
+} mmclient_sim_file_attributes_t;
 
 typedef void (*mmclient_sim_cb_func_t)
 (
@@ -1710,6 +1748,105 @@ mmclient_status_t mmclient_sim_register_ind
   mmclient_sim_ind_cb_fn_t                cb_fn,
   mmclient_sim_properties_validity_mask_t validity_mask,
   void*                                   user_data
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_read_record
+===========================================================================*/
+/*!
+@brief
+  Function to read a linear fixed/cyclic file from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+     record - record number in file - starting from 1
+     length - length of content to be read - 0 means read complete record
+@arg *sim_record_content - output param containing content of record and len
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_read_record
+(
+  mmclient_sim_hndl_t           sim_hndl,
+  mmclient_sim_file_info_t      *file_info_ptr,
+  uint16_t                      record,
+  uint16_t                      length,
+  mmclient_sim_record_content_t *sim_record_content
+);
+
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_read_transparent
+===========================================================================*/
+/*!
+@brief
+  Function to read a transparent file from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+     offset - offset of the read operation
+     length - length of content to be read - 0 means read complete record
+@arg *sim_transparent_content - output param containing content and len
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_read_transparent
+(
+  mmclient_sim_hndl_t                sim_hndl,
+  mmclient_sim_file_info_t           *file_info_ptr,
+  uint16_t                           offset,
+  uint16_t                           length,
+  mmclient_sim_transparent_content_t *sim_transparent_content
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_get_file_attributes
+===========================================================================*/
+/*!
+@brief
+  Function to get the file attributes from the SIM file system
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg sim_hndl - SIM service handle
+     file_info_ptr - pointer to struct with the file_id, path, and path_len
+@arg *sim_file_attributes - output param containing file attributes
+
+@note
+  Dependencies
+    - mmclient_sim_get_srvc_hndl() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_sim_get_file_attributes
+(
+  mmclient_sim_hndl_t                sim_hndl,
+  mmclient_sim_file_info_t           *file_info_ptr,
+  mmclient_sim_file_attributes_t     *sim_file_attributes
 );
 
 /*=================================================================================

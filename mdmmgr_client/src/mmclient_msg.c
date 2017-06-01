@@ -89,6 +89,9 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_SIM_SET_PIN_PROTECTION_REQ,    METHOD_SIM_SET_PIN_PROTECTION },
   { MSG_ID_SIM_GET_PROPERTIES_REQ,        METHOD_SIM_GET_PROPERTIES },
   { MSG_ID_SIM_REGISTER_IND_REQ,          METHOD_SIM_REGISTER_IND },
+  { MSG_ID_SIM_READ_RECORD_REQ,           METHOD_SIM_READ_RECORD },
+  { MSG_ID_SIM_READ_TRANSPARENT_REQ,      METHOD_SIM_READ_TRANSPARENT },
+  { MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ,   METHOD_SIM_GET_FILE_ATTRIBUTES },
   { MSG_ID_SIM_AVAILABILITY_IND,          SIGNAL_SIM_AVAILABILITY_IND },
   { MSG_ID_SIM_PROPERTIES_IND,            SIGNAL_SIM_PROPERTIES_IND },
   { MSG_ID_ATTACH_GET_STATUS_REQ,         METHOD_ATTACH_GET_STATUS },
@@ -2091,13 +2094,19 @@ static int mmclient_process_sim_srvc_msgs
   char *sim_hndl = NULL;
   mmclient_status_t sim_rel_status; /* release sim hndl status*/
   mmclient_status_t sim_reg_status; /* register ind status */
-  mmclient_sim_register_ind_t          register_ind_params;
-  mmclient_sim_properties_t            sim_props;
-  mmclient_sim_enter_pin_params_t      enter_pin_params;
-  mmclient_sim_change_pin_params_t     change_pin_params;
-  mmclient_sim_reset_pin_params_t      reset_pin_params;
-  mmclient_sim_pin_protection_params_t pin_protection_params;
-  mmclient_status_t enter_pin_status; 
+  mmclient_sim_register_ind_t               register_ind_params;
+  mmclient_sim_properties_t                 sim_props;
+  mmclient_sim_enter_pin_params_t           enter_pin_params;
+  mmclient_sim_change_pin_params_t          change_pin_params;
+  mmclient_sim_reset_pin_params_t           reset_pin_params;
+  mmclient_sim_pin_protection_params_t      pin_protection_params;
+  mmclient_sim_read_record_params_t         read_record_params;
+  mmclient_sim_record_content_t             record_content;
+  mmclient_sim_read_transparent_params_t    read_transparent_params;
+  mmclient_sim_transparent_content_t        transparent_content;
+  mmclient_sim_get_file_attributes_params_t file_attributes_params;
+  mmclient_sim_file_attributes_t            file_attributes;
+  mmclient_status_t enter_pin_status;
   mmclient_status_t reset_pin_status;
   mmclient_status_t change_pin_status;
   mmclient_status_t pin_protection_status;
@@ -2112,6 +2121,12 @@ static int mmclient_process_sim_srvc_msgs
   unsigned char buffer_change_pin[sizeof(mmclient_sim_change_pin_params_t)];
   unsigned char buffer_reset_pin[sizeof(mmclient_sim_reset_pin_params_t)];
   unsigned char buffer_pin_protection[sizeof(mmclient_sim_pin_protection_params_t)];
+  unsigned char buffer_read_record_params[sizeof(mmclient_sim_read_record_params_t)];
+  unsigned char buffer_read_transparent_params[sizeof(mmclient_sim_read_transparent_params_t)];
+  unsigned char buffer_file_attrib_params[sizeof(mmclient_sim_get_file_attributes_params_t)];
+  unsigned char buffer_read_record_content[sizeof(mmclient_sim_record_content_t)];
+  unsigned char buffer_read_transparent_content[sizeof(mmclient_sim_transparent_content_t)];
+  unsigned char buffer_file_attributes[sizeof(mmclient_sim_file_attributes_t)];
 
   DBusMessageIter iter_struct;
   DBusMessageIter sub_iter_struct;
@@ -2270,22 +2285,22 @@ static int mmclient_process_sim_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_sim_enter_pin_params_t))) 
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
-            goto bail; 
+                                                                   sizeof(mmclient_sim_enter_pin_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
           }
-          
+
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_sim_enter_pin_params_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           enter_pin_params = *((mmclient_sim_enter_pin_params_t*) msg_payload);
@@ -2345,22 +2360,22 @@ static int mmclient_process_sim_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_sim_change_pin_params_t))) 
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
-            goto bail; 
+                                                                   sizeof(mmclient_sim_change_pin_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
           }
-          
+
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_sim_change_pin_params_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           change_pin_params = *((mmclient_sim_change_pin_params_t*) msg_payload);
@@ -2433,11 +2448,11 @@ static int mmclient_process_sim_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_sim_reset_pin_params_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           reset_pin_params = *((mmclient_sim_reset_pin_params_t*) msg_payload);
@@ -2502,7 +2517,7 @@ static int mmclient_process_sim_srvc_msgs
                                                                    sizeof(mmclient_sim_pin_protection_params_t)))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
-            goto bail; 
+            goto bail;
           }
 
         } /* Type encode*/
@@ -2510,11 +2525,11 @@ static int mmclient_process_sim_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_sim_pin_protection_params_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           pin_protection_params = *((mmclient_sim_pin_protection_params_t*) msg_payload);
@@ -2654,22 +2669,22 @@ static int mmclient_process_sim_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_sim_register_ind_t))) 
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
-            goto bail; 
+                                                                   sizeof(mmclient_sim_register_ind_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
           }
-          
+
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_sim_register_ind_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           register_ind_params = *((mmclient_sim_register_ind_t*) msg_payload);
@@ -2727,10 +2742,10 @@ static int mmclient_process_sim_srvc_msgs
 
         if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                  msg_data,
-                                                                 sizeof(sim_cb_availability_params_t))) 
-        { 
-          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
-          goto bail; 
+                                                                 sizeof(sim_cb_availability_params_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
         }
 
       } /* Type encode*/
@@ -2738,11 +2753,11 @@ static int mmclient_process_sim_srvc_msgs
       {
         unsigned char *msg_payload;
         if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                 &msg_payload, 
+                                                                 &msg_payload,
                                                                  sizeof(sim_cb_availability_params_t)))
-        { 
-          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-          goto bail; 
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
         }
 
         sim_cb_avail_params = *((sim_cb_availability_params_t*) msg_payload);
@@ -2769,22 +2784,22 @@ static int mmclient_process_sim_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(sim_cb_properties_params_t))) 
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
-            goto bail; 
+                                                                   sizeof(sim_cb_properties_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
           }
-          
+
         } /* Type encode*/
         else if(TYPE_DECODE == enc_type)
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(sim_cb_properties_params_t)))
-          { 
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
-            goto bail; 
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
           }
 
           sim_cb_props_params = *((sim_cb_properties_params_t*) msg_payload);
@@ -2804,8 +2819,275 @@ static int mmclient_process_sim_srvc_msgs
 
       break; /* case MSG_ID_SIM_PROPERTIES_IND */
 
+    case MSG_ID_SIM_READ_RECORD_REQ:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+          memcpy(buffer_read_record_params, data, sizeof(mmclient_sim_read_record_params_t));
+          msg_data = buffer_read_record_params;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_read_record_params_t )))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_sim_read_record_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          read_record_params = *((mmclient_sim_read_record_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s file_id:0x%x path_len=%d"
+                           " record=%d length=%d\n",
+                           __func__,
+                           read_record_params.sim_hndl,
+                           read_record_params.file_info.file_id,
+                           read_record_params.file_info.path_len,
+                           read_record_params.record,
+                           read_record_params.length);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_read_record_params_t*) data ) = read_record_params;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_SIM_READ_RECORD_REQ */
+
+    case MSG_ID_SIM_READ_RECORD_RESP:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+          memcpy(buffer_read_record_content, data, sizeof(mmclient_sim_record_content_t));
+          msg_data = buffer_read_record_content;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_record_content_t )))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_sim_record_content_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          record_content = *((mmclient_sim_record_content_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: content_valid=%d content_len:%d\n",
+                           __func__,
+                           record_content.content_valid,
+                           record_content.content_len);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_record_content_t*) data ) = record_content;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_SIM_READ_RECORD_RESP */
+
+    case MSG_ID_SIM_READ_TRANSPARENT_REQ:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+          memcpy(buffer_read_transparent_params, data, sizeof(mmclient_sim_read_transparent_params_t));
+          msg_data = buffer_read_transparent_params;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_read_transparent_params_t )))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_sim_read_transparent_params_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          read_transparent_params = *((mmclient_sim_read_transparent_params_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s file_id:0x%x path_len=%d"
+                           " offset=%d length=%d\n",
+                           __func__,
+                           read_transparent_params.sim_hndl,
+                           read_transparent_params.file_info.file_id,
+                           read_transparent_params.file_info.path_len,
+                           read_transparent_params.offset,
+                           read_transparent_params.length);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_read_transparent_params_t*) data ) = read_transparent_params;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_SIM_READ_TRANSPARENT_REQ */
+
+    case MSG_ID_SIM_READ_TRANSPARENT_RESP:
+      {
+        if (TYPE_ENCODE == enc_type)
+        {
+          unsigned char *msg_data;
+          memcpy(buffer_read_transparent_content, data, sizeof(mmclient_sim_transparent_content_t));
+          msg_data = buffer_read_transparent_content;
+
+          if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                   msg_data,
+                                                                   sizeof(mmclient_sim_transparent_content_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+        } /* Type encode*/
+        else if(TYPE_DECODE == enc_type)
+        {
+          unsigned char *msg_payload;
+          if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                   &msg_payload,
+                                                                   sizeof(mmclient_sim_transparent_content_t)))
+          {
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+            goto bail;
+          }
+
+          transparent_content = *((mmclient_sim_transparent_content_t*) msg_payload);
+
+          MMCLIENT_LOG_LOW("%s(): Decoded param struct: content_valid=%d content_len:%d\n",
+                           __func__,
+                           transparent_content.content_valid,
+                           transparent_content.content_len);
+
+          /* Copy the content locally */
+          *( (mmclient_sim_transparent_content_t*) data ) = transparent_content;
+        } /* Type decode*/
+      }
+
+      break; /* case MSG_ID_SIM_READ_TRANSPARENT_RESP */
+
+
+  case MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char *msg_data;
+        memcpy(buffer_file_attrib_params, data, sizeof(mmclient_sim_get_file_attributes_params_t));
+        msg_data = buffer_file_attrib_params;
+
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                 msg_data,
+                                                                 sizeof(mmclient_sim_get_file_attributes_params_t )))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* Type encode*/
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload;
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                 &msg_payload,
+                                                                 sizeof(mmclient_sim_get_file_attributes_params_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        file_attributes_params = *((mmclient_sim_get_file_attributes_params_t*) msg_payload);
+
+        MMCLIENT_LOG_LOW("%s(): Decoded param struct: sim_hndl=%s file_id:0x%x path_len=%d\n",
+                         __func__,
+                         file_attributes_params.sim_hndl,
+                         file_attributes_params.file_info.file_id,
+                         file_attributes_params.file_info.path_len);
+
+        /* Copy the content locally */
+        *( (mmclient_sim_get_file_attributes_params_t*) data ) = file_attributes_params;
+      } /* Type decode*/
+    }
+
+    break; /* case MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ */
+
+  case MSG_ID_SIM_GET_FILE_ATTRIBUTES_RESP:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char *msg_data;
+        memcpy(buffer_file_attributes, data, sizeof(mmclient_sim_file_attributes_t));
+        msg_data = buffer_file_attributes;
+
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                 msg_data,
+                                                                 sizeof(mmclient_sim_file_attributes_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* Type encode*/
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload;
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                 &msg_payload,
+                                                                 sizeof(mmclient_sim_file_attributes_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        file_attributes = *((mmclient_sim_file_attributes_t*) msg_payload);
+
+        MMCLIENT_LOG_LOW("%s(): Decoded param struct: is_valid=%d file_size:%d"
+                         " file_id:%d file_type:%d rec_size:%d rec_count:%d\n",
+                         __func__,
+                         file_attributes.file_attributes_valid,
+                         file_attributes.file_size,
+                         file_attributes.file_id,
+                         file_attributes.file_type,
+                         file_attributes.rec_size,
+                         file_attributes.rec_count);
+
+        /* Copy the content locally */
+        *( (mmclient_sim_file_attributes_t*) data ) = file_attributes;
+      } /* Type decode*/
+    }
+
+    break; /* case MSG_ID_SIM_GET_FILE_ATTRIBUTES_RESP */
+
   } /* switch (msg_id) */
-  
+
   rc = MM_SUCCESS;
 
 bail:
@@ -3276,9 +3558,9 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t))) 
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3287,10 +3569,10 @@ static int mmclient_process_nw_reg_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_nw_reg_radio_settings_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3320,9 +3602,9 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t))) 
+                                                                   sizeof(mmclient_nw_reg_radio_settings_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3331,10 +3613,10 @@ static int mmclient_process_nw_reg_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_nw_reg_radio_settings_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3395,9 +3677,9 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_nw_reg_register_ind_t))) 
+                                                                   sizeof(mmclient_nw_reg_register_ind_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3406,10 +3688,10 @@ static int mmclient_process_nw_reg_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_nw_reg_register_ind_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3540,9 +3822,9 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
                                                                    msg_data,
-                                                                   sizeof(mmclient_attach_info_params_t))) 
+                                                                   sizeof(mmclient_attach_info_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3551,10 +3833,10 @@ static int mmclient_process_nw_reg_srvc_msgs
         {
           unsigned char *msg_payload;
           if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
-                                                                   &msg_payload, 
+                                                                   &msg_payload,
                                                                    sizeof(mmclient_attach_info_params_t)))
           {
-            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__); 
+            MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
             goto bail;
           }
 
@@ -3696,7 +3978,7 @@ static int mmclient_process_nw_reg_srvc_msgs
           }
           else
           {
-            MMCLIENT_LOG_MED("%s(): Decoded param struct: nw_reg_hndl=%s num_operators=0\n", 
+            MMCLIENT_LOG_MED("%s(): Decoded param struct: nw_reg_hndl=%s num_operators=0\n",
                            __func__,
                            nw_reg_cb_scan_params.nw_reg_hndl);
           }

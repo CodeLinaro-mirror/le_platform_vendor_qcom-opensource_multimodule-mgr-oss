@@ -139,6 +139,12 @@ typedef enum
   MSG_ID_SIM_GET_PROPERTIES_RESP,
   MSG_ID_SIM_REGISTER_IND_REQ,
   MSG_ID_SIM_REGISTER_IND_RESP,
+  MSG_ID_SIM_READ_RECORD_REQ,
+  MSG_ID_SIM_READ_RECORD_RESP,
+  MSG_ID_SIM_READ_TRANSPARENT_REQ,
+  MSG_ID_SIM_READ_TRANSPARENT_RESP,
+  MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ,
+  MSG_ID_SIM_GET_FILE_ATTRIBUTES_RESP,
   MSG_ID_SIM_PROPERTIES_IND,
   MSG_ID_SIM_AVAILABILITY_IND,
 
@@ -201,6 +207,9 @@ typedef enum
 #define METHOD_SIM_SET_PIN_PROTECTION           "mmclient_sim_set_pin_protection"
 #define METHOD_SIM_GET_PROPERTIES               "mmclient_sim_get_properties"
 #define METHOD_SIM_REGISTER_IND                 "mmclient_sim_register_ind"
+#define METHOD_SIM_READ_RECORD                  "mmclient_sim_read_record"
+#define METHOD_SIM_READ_TRANSPARENT             "mmclient_sim_read_transparent"
+#define METHOD_SIM_GET_FILE_ATTRIBUTES          "mmclient_sim_get_file_attributes"
 #define SIGNAL_SIM_AVAILABILITY_IND             "mmclient_sim_availability_ind"
 #define SIGNAL_SIM_PROPERTIES_IND               "mmclient_sim_properties_ind"
 
@@ -380,6 +389,28 @@ typedef struct
   mmclient_sim_lock_pin_info_t   lock_pin_info;
   char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
 }mmclient_sim_pin_protection_params_t;
+
+typedef struct
+{
+  mmclient_sim_file_info_t      file_info;
+  uint16_t                      record;
+  uint16_t                      length;
+  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_read_record_params_t;
+
+typedef struct
+{
+  mmclient_sim_file_info_t      file_info;
+  uint16_t                      offset;
+  uint16_t                      length;
+  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_read_transparent_params_t;
+
+typedef struct
+{
+  mmclient_sim_file_info_t      file_info;
+  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+}mmclient_sim_get_file_attributes_params_t;
 
 /* Attach Params */
 typedef struct
