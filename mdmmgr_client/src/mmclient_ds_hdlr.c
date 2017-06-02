@@ -34,7 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
-
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,8 +57,9 @@ typedef struct
   boolean                   valid;
   mmclient_data_hndl_t      st_hndl;
   mmclient_data_cb_func_t   mmclient_cb_func;
-  void                     *user_data;
+  void                      *user_data;
   unsigned char             data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
+  mmclient_nad_inst_t       nad_inst;
 } mmclient_ds_client_info_t;
 
 #define MMCLIENT_DBUS_GET_CONNECTION_OBJ(conn_state, conn)                      \
@@ -83,8 +84,22 @@ typedef struct
     goto bail;                                                                  \
   }
 
-
 static mmclient_ds_client_info_t mm_ds_client_info[MMCLIENT_MAX_DATA_CLIENT];
+
+pthread_mutex_t clnt_ds_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_DS_LIST_MUTEX_LOCK()                             \
+  MMCLIENT_LOG_LOW("%s(): locking DS list mutex\n", __func__);    \
+  pthread_mutex_lock(&clnt_ds_list_mtx);
+
+#define MMCLIENT_DS_LIST_MUTEX_UNLOCK()                           \
+  MMCLIENT_LOG_LOW("%s(): unlocking DS list mutex\n", __func__);  \
+  pthread_mutex_unlock(&clnt_ds_list_mtx);
+
+extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
+(
+  mmclient_hndl_t *nad_hndl
+);
 
 /*===========================================================================
   FUNCTION  mmclient_lookup_data_handle
@@ -107,6 +122,8 @@ static int mmclient_lookup_data_handle(mmclient_data_hndl_t  dh, int *index)
 {
   int i = 0;
 
+  MMCLIENT_DS_LIST_MUTEX_LOCK();
+
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
     if(mm_ds_client_info[i].valid
@@ -117,11 +134,13 @@ static int mmclient_lookup_data_handle(mmclient_data_hndl_t  dh, int *index)
   if(i == MMCLIENT_MAX_DATA_CLIENT)
   {
     /* Error. No matching DSI handles to release */
+    MMCLIENT_DS_LIST_MUTEX_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
   {
     *index = i;
+    MMCLIENT_DS_LIST_MUTEX_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
 }
@@ -212,7 +231,8 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
     if(ret == MM_SUCCESS)
     {
-      /*Call Get_data_srvc_hndl*/
+      MMCLIENT_DS_LIST_MUTEX_LOCK();
+
       mm_ds_client_info[i].valid            = TRUE;
       mm_ds_client_info[i].mmclient_cb_func = cb;
       mm_ds_client_info[i].user_data        = user_data;
@@ -220,6 +240,9 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
                MMCLIENT_MAX_DATA_HNDL_LEN,
                (char *)data_hndl);
       mm_ds_client_info[i].st_hndl          = (mmclient_data_hndl_t) mm_ds_client_info[i].data_hndl;
+      mm_ds_client_info[i].nad_inst         = mmclient_get_nad_inst_for_nad_hndl(nh);
+
+      MMCLIENT_DS_LIST_MUTEX_UNLOCK();
 
       MMCLIENT_LOG_MED("%s(): Returning store handle %p for Data handle %s index %d!\n",
                        __func__, mm_ds_client_info[i].st_hndl, mm_ds_client_info[i].data_hndl, i);
@@ -313,10 +336,15 @@ mmclient_status_t mmclient_data_release_srvc_hndl
     {
       /*Call function to release DSI handle
       /Rel_data_srvc_handle never fails*/
-      mm_ds_client_info[i].valid =            FALSE;
-      mm_ds_client_info[i].st_hndl =          NULL;
+      MMCLIENT_DS_LIST_MUTEX_LOCK();
+
+      mm_ds_client_info[i].valid            = FALSE;
+      mm_ds_client_info[i].st_hndl          = NULL;
       mm_ds_client_info[i].mmclient_cb_func = NULL;
-      mm_ds_client_info[i].user_data =        NULL;
+      mm_ds_client_info[i].user_data        = NULL;
+      mm_ds_client_info[i].nad_inst         = MMCLIENT_NAD_INSTANCE_INVALID;
+
+      MMCLIENT_DS_LIST_MUTEX_UNLOCK();
     }
     else
     {
@@ -1517,6 +1545,51 @@ bail:
 }
 
 /*===========================================================================
+  FUNCTION  mmclient_data_cleanup_state_for_nad_inst
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
+void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
+{
+  int i = 0;
+
+  MMCLIENT_DS_LIST_MUTEX_LOCK();
+
+  if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst)
+  {
+    /* NAD instance is invalid or list does not have any entries
+       Nothing to be done */
+    MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+    return;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up data state for NAD inst [%d]\n",
+                   __func__, nad_inst);
+
+  for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
+  {
+    if (mm_ds_client_info[i].valid
+          && mm_ds_client_info[i].nad_inst == nad_inst)
+    {
+      mm_ds_client_info[i].valid            = FALSE;
+      mm_ds_client_info[i].st_hndl          = NULL;
+      mm_ds_client_info[i].mmclient_cb_func = NULL;
+      mm_ds_client_info[i].user_data        = NULL;
+      mm_ds_client_info[i].nad_inst         = MMCLIENT_NAD_INSTANCE_INVALID;
+    }
+  }
+
+  MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+}
+
+/*===========================================================================
   FUNCTION  mmclient_data_cleanup_state
 ===========================================================================*/
 /*!
@@ -1532,15 +1605,20 @@ int mmclient_data_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_DS_LIST_MUTEX_LOCK();
+
   MMCLIENT_LOG_LOW("%s(): cleaning up data state...", __func__);
 
   for (i = 0; i < MMCLIENT_MAX_DATA_CLIENT; i++)
   {
-    mm_ds_client_info[i].valid =            FALSE;
-    mm_ds_client_info[i].st_hndl =          NULL;
+    mm_ds_client_info[i].valid            = FALSE;
+    mm_ds_client_info[i].st_hndl          = NULL;
     mm_ds_client_info[i].mmclient_cb_func = NULL;
-    mm_ds_client_info[i].user_data =        NULL;
+    mm_ds_client_info[i].user_data        = NULL;
+    mm_ds_client_info[i].nad_inst         = MMCLIENT_NAD_INSTANCE_INVALID;
   }
+
+  MMCLIENT_DS_LIST_MUTEX_UNLOCK();
 
   return MM_SUCCESS;
 }

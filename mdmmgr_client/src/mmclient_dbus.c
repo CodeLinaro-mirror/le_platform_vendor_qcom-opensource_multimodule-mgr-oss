@@ -136,6 +136,11 @@ extern mmclient_status_t mmclient_bandwidth_ind_hdlr
   mmclient_bw_ind_container_t *cb
 );
 
+extern void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
+extern void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
+extern void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
+extern void mmclient_bandwidth_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
+extern void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 
 pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -253,14 +258,6 @@ static int mmclient_dbus_register_signals(DBusError *error)
   snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NAD_SYS_IND);
-
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
-
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
            SIGNAL_DATA_CALL_INFO_IND);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
@@ -302,6 +299,48 @@ static int mmclient_dbus_register_signals(DBusError *error)
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
            SIGNAL_BW_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_SERVER_DOWN_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_SERVER_READY_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_MODEM_IN_SERVICE_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  /* NameOwnerChanged signal is emitted whenever a process owns or loses ownership of a connection
+     We can use this signal to detect when server process dies and cleanup state accordingly */
+  snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
+                               "arg0='%s'",
+           DBUS_INTERFACE_DBUS,
+           MM_SERVER_NAME);
 
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
@@ -346,14 +385,6 @@ static int mmclient_dbus_unregister_signals(DBusError *error)
   snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
            MM_SERVER_OBJECT_PATH,
            MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NAD_SYS_IND);
-
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to remove match");
-
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
            SIGNAL_DATA_CALL_INFO_IND);
 
   dbus_bus_remove_match(conn_state->conn, rule, error);
@@ -399,6 +430,49 @@ static int mmclient_dbus_unregister_signals(DBusError *error)
   dbus_bus_remove_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
 
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_SERVER_DOWN_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_SERVER_READY_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_SYS_MODEM_IN_SERVICE_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+  /* NameOwnerChanged signal is emitted whenever a process owns or loses ownership of a connection
+     We can use this signal to detect when server process dies and cleanup state accordingly */
+  snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
+                               "arg0='%s'",
+           DBUS_INTERFACE_DBUS,
+           MM_SERVER_NAME);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
+
   rc = MM_SUCCESS;
 
 bail:
@@ -429,7 +503,8 @@ static void mmclient_dbus_dispatch_msg(DBusConnection *conn)
 
   if (DBUS_DISPATCH_NEED_MEMORY == dbus_connection_get_dispatch_status(conn))
   {
-    MMCLIENT_LOG_ERR("%s(): could not complete message dispatch due to low memory!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): could not complete message dispatch due "
+                     "to low memory!\n", __func__);
   }
 
 bail:
@@ -464,7 +539,6 @@ static int mmclient_handle_nad_indications
 
   switch (hdr->msg_id)
   {
-  case MSG_ID_NAD_SYS_IND:
   case MSG_ID_NAD_STATUS_CHANGE_IND:
     {
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
@@ -756,7 +830,6 @@ static int mmclient_handle_bw_reg_indications
     goto bail;
   }
 
-
   switch (hdr->msg_id)
   {
     case MSG_ID_BANDWIDTH_THROUGHPUT_IND:
@@ -769,7 +842,7 @@ static int mmclient_handle_bw_reg_indications
       }
     }
 
-      break;
+    break; /* MSG_ID_BANDWIDTH_THROUGHPUT_IND */
 
     default:
       MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
@@ -786,10 +859,92 @@ static int mmclient_handle_bw_reg_indications
 
 bail:
   return result;
-
-
 }
 
+/*============================================================================
+  FUNCTION: mmclient_handle_mdmmgr_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process mdmmgr signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_mdmmgr_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  int                     result = MM_FAILURE;
+  mmclient_sys_ind_info_t sys_ind_info;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                             (void*) &sys_ind_info, err))
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+    goto bail;
+  }
+
+  switch (sys_ind_info.ind_type)
+  {
+  case MMCLIENT_IND_TYPE_SERVER:
+    {
+      if (MMCLIENT_SERVER_DOWN == sys_ind_info.data.server_status)
+      {
+        MMCLIENT_LOG_ERR("%s(): server is DOWN!\n", __func__);
+
+        /* Server is down, cleanup all the internal handles */
+        mmclient_cleanup_state();
+        conn_state->client_id = MMCLIENT_INVALID_CLIENT_ID;
+      }
+      else if (MMCLIENT_SERVER_READY == sys_ind_info.data.server_status)
+      {
+        MMCLIENT_LOG_ERR("%s(): server is READY!\n", __func__);
+      }
+    }
+
+    break; /* MMCLIENT_IND_TYPE_SERVER */
+
+  case MMCLIENT_IND_TYPE_SYSTEM:
+    {
+      if (MMCLIENT_SYS_IND_OOS == sys_ind_info.data.system_status.sys_ind)
+      {
+        /* Cleanup all internal state linked with the NAD going down */
+        MMCLIENT_LOG_HIGH("%s(): NAD [%d] is down!\n", __func__,
+                          sys_ind_info.data.system_status.nad_inst);
+
+        mmclient_data_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+        mmclient_nw_reg_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+        mmclient_sim_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+        mmclient_bandwidth_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+        mmclient_nad_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+      }
+      else if (MMCLIENT_SYS_IND_IS == sys_ind_info.data.system_status.sys_ind)
+      {
+        MMCLIENT_LOG_HIGH("%s(): NAD [%d] is up!\n", __func__,
+                          sys_ind_info.data.system_status.nad_inst);
+      }
+    }
+
+    break; /* MMCLIENT_IND_TYPE_SYSTEM */
+  }
+
+  mmclient_process_sys_indications(&sys_ind_info);
+
+  result = MM_SUCCESS;
+
+bail:
+  return result;
+}
 
 /*============================================================================
   FUNCTION: mmclient_dbus_msg_filter
@@ -806,13 +961,17 @@ static DBusHandlerResult mmclient_dbus_msg_filter
   void           *data
 )
 {
-  DBusHandlerResult result = DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
-  const char* signal_name;
-  const char *msg_interface;
-  int msg_type = 0;
-  mmclient_msg_hdr_t *signal_hdr = NULL;
-  DBusMessageIter    signal_iter;
-  DBusError err;
+  DBusHandlerResult       result = DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+  int                     msg_type = 0;
+  const char              *signal_name;
+  const char              *msg_interface;
+  char                    *name = NULL;
+  char                    *prev_owner = NULL;
+  char                    *new_owner = NULL;
+  mmclient_msg_hdr_t      *signal_hdr = NULL;
+  mmclient_sys_ind_info_t sys_ind_info;
+  DBusMessageIter         signal_iter;
+  DBusError               err;
 
   if (!conn || !message)
   {
@@ -826,14 +985,71 @@ static DBusHandlerResult mmclient_dbus_msg_filter
   signal_name = dbus_message_get_member(message);
   msg_interface = dbus_message_get_interface(message);
 
+  dbus_error_init(&err);
+
   if (DBUS_MESSAGE_TYPE_SIGNAL == msg_type)
   {
     MMCLIENT_LOG_LOW("%s(): Dbus Signal received: msg_type=[%d] signal_name=[%s] "
                      "msg_iface=[%s]\n", __func__, msg_type, signal_name, msg_interface);
+
     if (!strcmp(signal_name, "NameAcquired"))
     {
       /* As of now we don't do anything with this signal, ignore it */
       goto bail;
+    }
+
+    if (!strcmp(signal_name, "NameOwnerChanged"))
+    {
+      if (!dbus_message_get_args(message, &err,
+                                 DBUS_TYPE_STRING, &name,
+                                 DBUS_TYPE_STRING, &prev_owner,
+                                 DBUS_TYPE_STRING, &new_owner,
+                                 DBUS_TYPE_INVALID))
+      {
+        if (dbus_error_is_set(&err))
+        {
+          MMCLIENT_LOG_ERR("%s(): Failed to parse NameOwnerChanged signal!"
+                           " Err name: %s, Err msg: %s",
+                           __func__, err.name, err.message);
+        }
+
+        goto bail;
+      }
+
+      if (strcmp(name, MM_SERVER_NAME) != 0)
+      {
+        /* Ignore signal if not from modem manager daemon */
+        goto bail;
+      }
+
+      if (prev_owner && new_owner)
+      {
+        memset(&sys_ind_info, 0, sizeof(mmclient_sys_ind_info_t));
+        sys_ind_info.ind_type = MMCLIENT_IND_TYPE_SERVER;
+
+        if (strlen(prev_owner) == 0 && strlen(new_owner) > 0)
+        {
+          MMCLIENT_LOG_MED("%s(): server is UP!\n", __func__);
+
+          sys_ind_info.data.server_status = MMCLIENT_SERVER_READY;
+        }
+        else if (strlen(prev_owner) > 0 && strlen(new_owner) == 0)
+        {
+          MMCLIENT_LOG_MED("%s(): server is DOWN!\n", __func__);
+
+          /* Cleanup state */
+          MMCLIENT_LOG_LOW("%s(): cleanup state...\n", __func__);
+          mmclient_cleanup_state();
+
+          /* Reset client id value */
+          MMCLIENT_LOG_LOW("%s(): reset client id...\n", __func__);
+          conn_state->client_id = MMCLIENT_INVALID_CLIENT_ID;
+
+          sys_ind_info.data.server_status = MMCLIENT_SERVER_DOWN;
+        }
+
+        mmclient_process_sys_indications(&sys_ind_info);
+      }
     }
 
     if (!strcmp(signal_name, "Disconnected"))
@@ -846,10 +1062,6 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
       goto bail;
     }
-
-    MMCLIENT_LOG_MED("%s(): signal_name: %s\n", __func__, signal_name);
-
-    dbus_error_init(&err);
 
     /* Initialize the iterator for parsing the command result */
     if (!dbus_message_iter_init(message, &signal_iter))
@@ -921,17 +1133,27 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
     case SRVC_ID_BW_REG:
       { 
-          if (MM_SUCCESS != mmclient_handle_bw_reg_indications(conn, message,
-                                                               signal_hdr, &signal_iter, &err))
-          {
-            MMCLIENT_LOG_ERR("%s(): failed to pass BW signal!\n", __func__);
-            break;
-          }
-
+        if (MM_SUCCESS != mmclient_handle_bw_reg_indications(conn, message,
+                                                             signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass BW signal!\n", __func__);
+          break;
+        }
       }
 
       break; /* case SRVC_ID_BW_REG */
 
+    case SRVC_ID_MDMMGR:
+      {
+        if (MM_SUCCESS != mmclient_handle_mdmmgr_indications(conn, message, signal_hdr,
+                                                             &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to process sys signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_MDMMGR */
     }
 
     dbus_error_free(&err);
@@ -974,7 +1196,8 @@ static dbus_bool_t mmclient_dbus_add_watch(DBusWatch *watch, void *data)
 
   if (MAX_WATCH_LIST_LEN == wlist_size)
   {
-    MMCLIENT_LOG_ERR("%s(): reached maximum internal capacity to add watches!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): reached maximum internal capacity to"
+                     " add watches!\n", __func__);
     goto bail;
   }
 
@@ -1038,7 +1261,8 @@ static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
   {
     if ((flags & DBUS_WATCH_READABLE) && (watch_list[i].watch_fd == fd))
     {
-      MMCLIENT_LOG_LOW("%s(): removing fd [%d] for watch [%p]\n", __func__, fd, (void*) watch);
+      MMCLIENT_LOG_LOW("%s(): removing fd [%d] for watch [%p]\n",
+                       __func__, fd, (void*) watch);
       /* Clear the fd from the read_fds set */
       FD_CLR(fd, &read_fds);
 
@@ -1110,10 +1334,12 @@ static int mmclient_dbus_process_watches(DBusConnection *conn)
     goto bail;
   }
 
-  /* Apart from the watch fds add the read fd of the pipe created at powerup to the read_fds set
-     To gracefully terminate the signal thread the main thread will write one byte to this pipe fd
-     which will unblock select and we can exit the function */
-  MMCLIENT_LOG_LOW("%s(): adding reader end of pipe fd [%d]\n", __func__, signal_thrd_fd[0]);
+  /* Apart from the watch fds add the read fd of the pipe created at powerup
+     to the read_fds set To gracefully terminate the signal thread the main
+     thread will write one byte to this pipe fd which will unblock select
+     and we can exit the function */
+  MMCLIENT_LOG_LOW("%s(): adding reader end of pipe fd [%d]\n",
+                   __func__, signal_thrd_fd[0]);
   FD_SET(signal_thrd_fd[0], &read_fds);
 
   if (max_fd <= signal_thrd_fd[0])
@@ -1126,7 +1352,8 @@ static int mmclient_dbus_process_watches(DBusConnection *conn)
   ret = select(max_fd + 1, &read_fds, NULL, NULL, NULL);
   if (-1 == ret)
   {
-    MMCLIENT_LOG_ERR("%s(): select was interrupted. Possibly the underlying fd has been closed!",
+    MMCLIENT_LOG_ERR("%s(): select was interrupted. Possibly the underlying "
+                     "fd has been closed!",
                      __func__);
     goto bail;
   }
@@ -1135,7 +1362,8 @@ static int mmclient_dbus_process_watches(DBusConnection *conn)
   {
     if (FD_ISSET(signal_thrd_fd[0], &read_fds))
     {
-      MMCLIENT_LOG_MED("%s(): received message on the read pipe fd [%d]! Exiting the loop\n",
+      MMCLIENT_LOG_MED("%s(): received message on the read pipe fd [%d]! "
+                       "Exiting the loop\n",
                        __func__, signal_thrd_fd[0]);
       goto bail;
     }
@@ -1147,7 +1375,8 @@ static int mmclient_dbus_process_watches(DBusConnection *conn)
 
       if (FD_ISSET(fd, &read_fds))
       {
-        MMCLIENT_LOG_LOW("%s(): select unblocked on fd [%d], dispatch message\n", __func__, fd);
+        MMCLIENT_LOG_LOW("%s(): select unblocked on fd [%d], "
+                         "dispatch message\n", __func__, fd);
 
         /* Handle the watch, may result in the watch getting freed */
         dbus_watch_handle(watch_list[i].watch, DBUS_WATCH_READABLE);
@@ -1473,13 +1702,16 @@ mmclient_dbus_state_t* mmclient_get_connection_state(void)
   /* Check if the connection was previously terminated */
   if (conn_state && conn_state->connection_status == STATE_DISCONNECTED)
   {
-    MMCLIENT_LOG_ERR("%s(): the previously setup connection was disconnected....\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): the previously setup connection was "
+                     "disconnected....\n", __func__);
 
     /* Join the signal thread to reclaim resouces */
-    MMCLIENT_LOG_LOW("%s(): waiting for old signal thread to terminate...\n", __func__);
+    MMCLIENT_LOG_LOW("%s(): waiting for old signal thread to "
+                     "terminate...\n", __func__);
     pthread_join(signal_thread, NULL);
 
-    /* The connection is already closed so we just need to unreference the previous connection */
+    /* The connection is already closed so we just need to unreference
+       the previous connection */
     dbus_connection_unref(conn_state->conn);
 
     conn_state->conn = NULL;
@@ -1633,13 +1865,15 @@ int mmclient_dbus_deinit()
 
   MMCLIENT_LOG_MED("%s(): entry\n", __func__);
 
-  /* The connection_active flag will be set to FALSE when we receive a "Disconnected" signal
-     on the connection. In that case we would have exited the signal thread. If the connection
-     was not forcefully terminated we need to manually unblock the signal thread and un-initialize
-     the state */
+  /* The connection_active flag will be set to FALSE when we receive a
+     "Disconnected" signal on the connection. In that case we would have
+     exited the signal thread. If the connection was not forcefully
+     terminated we need to manually unblock the signal thread and
+     un-initialize the state */
   if (connection_active)
   {
-    /* Write something on the pipe fd to unblock select in the signal thread and exit */
+    /* Write something on the pipe fd to unblock select in the signal
+       thread and exit */
     wrt = write(signal_thrd_fd[1], &ch, 1);
     if (wrt == -1)
     {

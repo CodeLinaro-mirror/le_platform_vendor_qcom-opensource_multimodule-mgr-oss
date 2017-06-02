@@ -47,6 +47,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 typedef enum
 {
+  MMCLIENT_NAD_INSTANCE_INVALID = -1,
   MMCLIENT_NAD_INSTANCE_0,
   MMCLIENT_NAD_INSTANCE_1,
   MMCLIENT_NAD_INSTANCE_2
@@ -58,25 +59,60 @@ typedef enum
   MMCLIENT_SUCCESS
 } mmclient_status_t;
 
+typedef enum
+{
+  MMCLIENT_SERVER_DOWN,
+  MMCLIENT_SERVER_READY
+} mmclient_server_status_t;
+
+typedef enum
+{
+  MMCLIENT_SYS_IND_OOS,
+  MMCLIENT_SYS_IND_IS
+} mmclient_sys_ind_t;
+
+typedef struct
+{
+  mmclient_nad_inst_t nad_inst;   /* NAD which went down/came back up */
+  mmclient_sys_ind_t  sys_ind;    /* OOS and IS event */
+} mmclient_sys_status_t;
+
+typedef enum
+{
+  MMCLIENT_IND_TYPE_SERVER,
+  MMCLIENT_IND_TYPE_SYSTEM
+} mmclient_sys_ind_type_t;
+
+typedef struct
+{
+  mmclient_sys_ind_type_t ind_type;
+  union
+  {
+    mmclient_server_status_t server_status;
+    mmclient_sys_status_t    system_status;
+  } data;
+} mmclient_sys_ind_info_t;
+
+typedef void (*mmclient_sys_cb_func_t)(mmclient_sys_ind_info_t*, void *);
+
+/* System CB information */
+typedef struct
+{
+  mmclient_sys_cb_func_t cb;
+  void                   *userdata;
+} mmclient_sys_cb_info_t;
+
 typedef void *mmclient_hndl_t;
 
 /*============================================================================
                              NAD DEFS
 ============================================================================*/
-
 #define MMCLIENT_IMEI_LEN       (32)
 #define MMCLIENT_MEID_LEN       (32)
 #define MMCLIENT_SW_VERSION_LEN (128)
 
 /* Opaque handle to the NAD (Network Access Device) instance */
 typedef mmclient_hndl_t mmclient_nad_hndl_t;
-
-/* System level indications */
-typedef enum
-{
-  MMCLIENT_SYS_IND_OOS,
-  MMCLIENT_SYS_IND_IS
-} mmclient_sys_ind_t;
 
 /* NAD status */
 typedef enum
@@ -88,34 +124,22 @@ typedef enum
   MMCLIENT_NAD_SHUTDOWN
 } mmclient_nad_status_t;
 
-typedef enum
-{
-  MMCLIENT_NAD_SYS_IND_TYPE,
-  MMCLIENT_NAD_STATUS_IND_TYPE
-} mmclient_nad_ind_type_t;
-
-/* Information that will be received as part of the sys callback function */
+/* Information that will be received as part of the NAD ind callback function */
 typedef struct
 {
-  mmclient_nad_inst_t nad_inst;
-  mmclient_nad_ind_type_t ind_type;
-  union
-  {
-    mmclient_sys_ind_t     sys_ind;
-    mmclient_nad_status_t  nad_status;
-  } data;
-} mmclient_sys_ind_info_t;
+  mmclient_nad_inst_t   nad_inst;
+  mmclient_nad_status_t nad_status;
+} mmclient_nad_ind_info_t;
 
-/* Callback function which will receive status of a particular NAD instance
-   ex. Modem out-of-service, modem in-service, NAD is offline, NAD is online*/
-typedef void (*mmclient_sys_cb_func_t)(mmclient_sys_ind_info_t *, void *);
+/* Callback function which will receive status of a particular NAD instance */
+typedef void (*mmclient_nad_cb_func_t)(mmclient_nad_ind_info_t*, void *);
 
-/* Callback information */
+/* NAD Callback information */
 typedef struct
 {
-  mmclient_sys_cb_func_t   cb;
-  void                     *userdata;
-} mmclient_sys_cb_info_t;
+  mmclient_nad_cb_func_t cb;
+  void                   *userdata;
+} mmclient_nad_cb_info_t;
 
 typedef uint32_t mmclient_nad_info_validity_mask_t;
 
@@ -130,7 +154,6 @@ typedef struct
   char                              sw_version[MMCLIENT_SW_VERSION_LEN+1];
   mmclient_nad_info_validity_mask_t validity_mask;
 } mmclient_nad_device_info_t;
-
 
 typedef uint64_t mmclient_nad_time_t;
 
@@ -148,10 +171,7 @@ typedef uint64_t mmclient_nad_time_t;
 @arg *num_nads - will be filled with the number of configured NAD instances
 */
 /*=========================================================================*/
-mmclient_status_t mmclient_get_num_nad_instances
-(
-  uint32_t *num_nads
-);
+mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads);
 
 /*===========================================================================
   FUNCTION  mmclient_get_nad_handle
@@ -178,7 +198,7 @@ mmclient_status_t mmclient_get_num_nad_instances
 mmclient_nad_hndl_t mmclient_get_nad_handle
 (
   mmclient_nad_inst_t    nad_inst,
-  mmclient_sys_cb_info_t *cb_info
+  mmclient_nad_cb_info_t *cb_info
 );
 
 /*===========================================================================
@@ -893,6 +913,19 @@ typedef struct
   void                       *user_data;
 } mmclient_bw_cb_info_t;
 
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_register_ind
+============================================================================*/
+  /*!
+  @brief
+    Registers for the requested bandwidth related indication on the modem
+    associated with the given NAD handle
+
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
 mmclient_status_t mmclient_bandwidth_register_ind
 (
   mmclient_nad_hndl_t      nad_hndl,
@@ -900,6 +933,19 @@ mmclient_status_t mmclient_bandwidth_register_ind
   mmclient_bw_cb_info_t   *bw_cb
 );
 
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_query
+============================================================================*/
+  /*!
+  @brief
+    Quries current bandwidth setting on the modem associated with the
+    given NAD handle
+
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
 mmclient_status_t mmclient_bandwidth_query
 (
   mmclient_nad_hndl_t     nad_hndl,
@@ -1966,7 +2012,17 @@ mmclient_status_t mmclient_sim_get_file_attributes
   Initialize client library
 */
 /*===============================================================================*/
-mmclient_status_t mmclient_init(void);
+mmclient_status_t mmclient_init(mmclient_sys_cb_info_t *sys_cb_info);
+
+/*=================================================================================
+  FUNCTION: mmclient_process_sys_indications
+=================================================================================*/
+/*!
+@brief
+  Process sys indications
+*/
+/*===============================================================================*/
+void mmclient_process_sys_indications(mmclient_sys_ind_info_t *sys_ind_info);
 
 /*=================================================================================
   FUNCTION: mmclient_cleanup_state

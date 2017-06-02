@@ -34,6 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+#include <pthread.h>
 
 #include "mmclient_util.h"
 #include "mmclient_msg.h"
@@ -55,9 +56,25 @@ typedef struct
   mmclient_nw_reg_scan_cb_fn_t mmclient_scan_cb_func;
   void                         *scan_user_data;
   char                         nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  mmclient_nad_inst_t          nad_inst;
 } mmclient_nw_reg_client_info_t;
 
 static mmclient_nw_reg_client_info_t mm_nw_reg_client_info[MMCLIENT_MAX_NW_REG_CLIENT];
+
+pthread_mutex_t clnt_nw_reg_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NW_REG_LIST_MUTEX_LOCK()                          \
+  MMCLIENT_LOG_LOW("%s(): locking NW REG list mutex\n", __func__); \
+  pthread_mutex_lock(&clnt_nw_reg_list_mtx);
+
+#define MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK()                          \
+  MMCLIENT_LOG_LOW("%s(): unlocking NW REG list mutex\n", __func__); \
+  pthread_mutex_unlock(&clnt_nw_reg_list_mtx);
+
+extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
+(
+  mmclient_hndl_t *nad_hndl
+);
 
 /*===========================================================================
   FUNCTION  mmclient_nw_reg_get_srvc_hndl
@@ -153,12 +170,17 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
  
   if(ret == MM_SUCCESS)
   {
+    MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
+
     mm_nw_reg_client_info[i].valid = MM_TRUE;
     mm_nw_reg_client_info[i].user_data = user_data;
     snprintf(mm_nw_reg_client_info[i].nw_reg_hndl,
              MMCLIENT_MAX_NW_REG_HNDL_LEN,
              nw_reg_hndl);
     mm_nw_reg_client_info[i].st_hndl = (mmclient_nw_reg_hndl_t) mm_nw_reg_client_info[i].nw_reg_hndl;
+    mm_nw_reg_client_info[i].nad_inst = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+
+    MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
  
     MMCLIENT_LOG_MED("%s(): Returning store handle %p for NW_REG handle %s index %d!\n", __func__,
                      mm_nw_reg_client_info[i].st_hndl,
@@ -259,10 +281,15 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
                                 TYPE_ENCODE,
                                 (void*)&(mm_nw_reg_client_info[i].nw_reg_hndl));
 
+  MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
+
   mm_nw_reg_client_info[i].valid = MM_FALSE;
   mm_nw_reg_client_info[i].st_hndl = NULL;
   mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
   mm_nw_reg_client_info[i].user_data = NULL;
+  mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
+
+  MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
  
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
@@ -375,9 +402,14 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
   {
     if(reti == MM_SUCCESS)
     {
+      MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
+
       MMCLIENT_LOG_MED("%s(): Register ind succeeded, setting local call back\n", __func__);
       mm_nw_reg_client_info[i].mmclient_cb_func = cb_fn;
       mm_nw_reg_client_info[i].user_data = user_data;
+
+      MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+
       return MMCLIENT_SUCCESS;
     }
   }
@@ -793,9 +825,14 @@ mmclient_status_t mmclient_nw_reg_scan_operators
   {
     if(reti == MM_SUCCESS)
     {
+      MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
+
       MMCLIENT_LOG_MED("%s(): Scan Operator req sent, setting local scan call back\n", __func__);
       mm_nw_reg_client_info[i].mmclient_scan_cb_func = cb_fn;
       mm_nw_reg_client_info[i].scan_user_data = user_data;
+
+      MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+
       return MMCLIENT_SUCCESS;
     }
   }
@@ -1449,9 +1486,50 @@ bail:
   MMCLIENT_FAILURE
 */
 /*=========================================================================*/
+void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
+{
+  int i = 0;
+
+  MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up NW REG state for NAD inst [%d]\n",
+                   __func__, nad_inst);
+
+  for (i = 0; i < MMCLIENT_MAX_NW_REG_CLIENT; i++)
+  {
+    if (mm_nw_reg_client_info[i].valid == MM_TRUE
+          && mm_nw_reg_client_info[i].nad_inst == nad_inst)
+    {
+      mm_nw_reg_client_info[i].valid = MM_FALSE;
+      mm_nw_reg_client_info[i].st_hndl = NULL;
+      mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
+      mm_nw_reg_client_info[i].user_data = NULL;
+      mm_nw_reg_client_info[i].mmclient_scan_cb_func = NULL;
+      mm_nw_reg_client_info[i].scan_user_data = NULL;
+      mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
+    }
+  }
+
+  MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_nw_reg_cleanup_state
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
 int mmclient_nw_reg_cleanup_state(void)
 {
   int i = 0;
+
+  MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_LOW("%s(): cleaning up NW REG state...", __func__);
 
@@ -1463,7 +1541,10 @@ int mmclient_nw_reg_cleanup_state(void)
     mm_nw_reg_client_info[i].user_data = NULL;
     mm_nw_reg_client_info[i].mmclient_scan_cb_func = NULL;
     mm_nw_reg_client_info[i].scan_user_data = NULL;
+    mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
   }
+
+  MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
   return MM_SUCCESS;
 }

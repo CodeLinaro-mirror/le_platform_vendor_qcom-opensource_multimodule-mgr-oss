@@ -34,6 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+
 #include <errno.h>
 #include <signal.h>
 
@@ -47,9 +48,12 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 extern int mmclient_data_cleanup_state(void);
 extern int mmclient_nw_reg_cleanup_state(void);
 extern int mmclient_sim_cleanup_state(void);
+extern void mmclient_bandwidth_cleanup_state(void);
 extern int mmclient_nad_cleanup_state(void);
 
 static int cleanup_complete = FALSE;
+
+static mmclient_sys_cb_info_t *client_sys_cb_info;
 
 /*=================================================================================
                             LOCAL DEFINITIONS
@@ -142,12 +146,20 @@ static void mmclient_init_logfile(void)
   Initialize client library
 */
 /*===============================================================================*/
-mmclient_status_t mmclient_init(void)
+mmclient_status_t mmclient_init(mmclient_sys_cb_info_t *sys_cb_info)
 {
   mmclient_status_t rc = MMCLIENT_FAILURE;
   struct sigaction act;
 
   mmclient_init_logfile();
+
+  if (!sys_cb_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    goto bail;
+  }
+
+  client_sys_cb_info = sys_cb_info;
 
   /* Initialize DBus IPC connection */
   rc = mmclient_dbus_init();
@@ -172,6 +184,28 @@ bail:
 }
 
 /*=================================================================================
+  FUNCTION: mmclient_process_sys_indications
+=================================================================================*/
+/*!
+@brief
+  Process sys indications
+*/
+/*===============================================================================*/
+void mmclient_process_sys_indications(mmclient_sys_ind_info_t *sys_ind_info)
+{
+  if (!sys_ind_info)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    return;
+  }
+
+  if (client_sys_cb_info && client_sys_cb_info->cb)
+  {
+    client_sys_cb_info->cb(sys_ind_info, client_sys_cb_info->userdata);
+  }
+}
+
+/*=================================================================================
   FUNCTION: mmclient_cleanup_state
 =================================================================================*/
 /*!
@@ -184,6 +218,7 @@ void mmclient_cleanup_state(void)
   (void) mmclient_data_cleanup_state();
   (void) mmclient_nw_reg_cleanup_state();
   (void) mmclient_sim_cleanup_state();
+  (void) mmclient_bandwidth_cleanup_state();
   (void) mmclient_nad_cleanup_state();
 }
 

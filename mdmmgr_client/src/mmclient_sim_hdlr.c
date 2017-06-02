@@ -34,6 +34,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+#include <pthread.h>
 
 #include "mmclient_dbus.h"
 #include "mmclient_util.h"
@@ -55,10 +56,25 @@ typedef struct
   mmclient_sim_ind_cb_fn_t mmclient_ind_cb_fn;
   void                     *user_data;
   char                     sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  mmclient_nad_inst_t      nad_inst;
 } mmclient_sim_client_info_t;
 
 static mmclient_sim_client_info_t mm_sim_client_info[MMCLIENT_MAX_SIM_CLIENT];
 
+pthread_mutex_t clnt_sim_list_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_SIM_LIST_MUTEX_LOCK()                            \
+  MMCLIENT_LOG_LOW("%s(): locking SIM list mutex\n", __func__);   \
+  pthread_mutex_lock(&clnt_sim_list_mtx);
+
+#define MMCLIENT_SIM_LIST_MUTEX_UNLOCK()                          \
+  MMCLIENT_LOG_LOW("%s(): unlocking SIM list mutex\n", __func__); \
+  pthread_mutex_unlock(&clnt_sim_list_mtx);
+
+extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
+(
+  mmclient_hndl_t *nad_hndl
+);
 
 /*===========================================================================
   FUNCTION  mmclient_sim_get_srvc_hndl
@@ -158,6 +174,8 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   if(ret == MM_SUCCESS)
   {
+    MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
     mm_sim_client_info[i].valid = MM_TRUE;
     mm_sim_client_info[i].mmclient_cb_func = cb;
     mm_sim_client_info[i].user_data = user_data;
@@ -165,6 +183,9 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
              MMCLIENT_MAX_SIM_HNDL_LEN,
              sim_hndl);
     mm_sim_client_info[i].st_hndl = (mmclient_sim_hndl_t) mm_sim_client_info[i].sim_hndl;
+    mm_sim_client_info[i].nad_inst = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+
+    MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
     MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
                      __func__,
@@ -268,11 +289,16 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
 
   /*Call function to release SIM handle
   /Rel_data_srvc_handle never fails*/
+  MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
   mm_sim_client_info[i].valid = MM_FALSE;
   mm_sim_client_info[i].st_hndl = NULL;
   mm_sim_client_info[i].mmclient_cb_func = NULL;
   mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
   mm_sim_client_info[i].user_data = NULL;
+  mm_sim_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
+
+  MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
@@ -935,9 +961,14 @@ mmclient_status_t mmclient_sim_register_ind
   {
     if(reti == MM_SUCCESS)
     {
+      MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
       MMCLIENT_LOG_MED("%s(): Register ind succeeded, setting local call back\n", __func__);
       mm_sim_client_info[i].mmclient_ind_cb_fn = cb_fn;
       mm_sim_client_info[i].user_data = user_data;
+
+      MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+
       return MMCLIENT_SUCCESS;
     }
   }
@@ -1429,6 +1460,44 @@ bail:
 }
 
 /*===========================================================================
+  FUNCTION  mmclient_nw_reg_cleanup_state
+===========================================================================*/
+/*!
+@brief
+  Function to cleanup resources
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+*/
+/*=========================================================================*/
+void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
+{
+  int i = 0;
+
+  MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up SIM state for NAD inst [%d]\n",
+                   __func__, nad_inst);
+
+  for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
+  {
+    if (mm_sim_client_info[i].valid == MM_TRUE
+          && mm_sim_client_info[i].nad_inst == nad_inst)
+    {
+      mm_sim_client_info[i].valid = MM_FALSE;
+      mm_sim_client_info[i].st_hndl = NULL;
+      mm_sim_client_info[i].mmclient_cb_func = NULL;
+      mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
+      mm_sim_client_info[i].user_data = NULL;
+      mm_sim_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
+    }
+  }
+
+  MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+}
+
+/*===========================================================================
   FUNCTION  mmclient_sim_cleanup_state
 ===========================================================================*/
 /*!
@@ -1444,6 +1513,8 @@ int mmclient_sim_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
   MMCLIENT_LOG_LOW("%s(): cleaning up SIM state...", __func__);
 
   for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
@@ -1453,7 +1524,10 @@ int mmclient_sim_cleanup_state(void)
     mm_sim_client_info[i].mmclient_cb_func = NULL;
     mm_sim_client_info[i].mmclient_ind_cb_fn = NULL;
     mm_sim_client_info[i].user_data = NULL;
+    mm_sim_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
   }
+
+  MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
   return MM_SUCCESS;
 }

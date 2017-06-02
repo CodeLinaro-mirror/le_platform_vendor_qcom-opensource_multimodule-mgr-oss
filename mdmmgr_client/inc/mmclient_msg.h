@@ -72,7 +72,6 @@ typedef enum
   MSG_ID_NAD_GET_NAD_DEVICE_INFO_RESP,
   MSG_ID_NAD_RELEASE_NAD_HNDL_REQ,
   MSG_ID_NAD_RELEASE_NAD_HNDL_RESP,
-  MSG_ID_NAD_SYS_IND,
   MSG_ID_NAD_STATUS_CHANGE_IND,
 
   /* Data call messages */
@@ -169,6 +168,12 @@ typedef enum
 
   MSG_ID_MDMMGR_CLIENT_DISCONNECT,
 
+  /* Sys indications */
+  MSG_ID_SYS_SERVER_DOWN_IND,
+  MSG_ID_SYS_SERVER_READY_IND,
+  MSG_ID_SYS_MODEM_OUT_OF_SERVICE_IND,
+  MSG_ID_SYS_MODEM_IN_SERVICE_IND,
+
   MSG_ID_MAX_FORCE_32_BIT = 0x7FFFFFFF
 } mmclient_msg_id_t;
 
@@ -178,7 +183,6 @@ typedef enum
 #define METHOD_SET_NAD_STATUS                   "mmclient_set_nad_status"
 #define METHOD_GET_NAD_DEVICE_INFO              "mmclient_get_nad_device_info"
 #define METHOD_RELEASE_NAD_HANDLE               "mmclient_release_nad_handle"
-#define SIGNAL_NAD_SYS_IND                      "mmclient_nad_sys_ind"
 #define SIGNAL_NAD_STATUS_CHANGE_IND            "mmclient_nad_status_change_ind"
 
 #define METHOD_DATA_GET_SRVC_HNDL               "mmclient_data_get_srvc_hndl"
@@ -231,6 +235,11 @@ typedef enum
 
 #define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
 
+#define SIGNAL_SYS_SERVER_DOWN_IND              "mmclient_sys_ind_server_down"
+#define SIGNAL_SYS_SERVER_READY_IND             "mmclient_sys_ind_server_ready"
+#define SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND     "mmclient_sys_ind_modem_oos"
+#define SIGNAL_SYS_MODEM_IN_SERVICE_IND         "mmclient_sys_ind_modem_is"
+
 #define MMCLIENT_INVALID_CLIENT_ID  (UINT16_MAX - 1)
 
 #define MMCLIENT_DBUS_DEFAULT_TIMEOUT 50000
@@ -281,8 +290,8 @@ typedef struct
 /* Callback information */
 typedef struct
 {
-  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
-  mmclient_sys_ind_info_t cb_info;
+  char                    nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_nad_ind_info_t ind_info;
 } nad_cb_info_t;
 
 /* Set Nad status params */

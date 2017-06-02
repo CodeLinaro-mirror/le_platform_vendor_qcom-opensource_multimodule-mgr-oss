@@ -50,7 +50,7 @@ struct nad_info_t
 {
   char                   nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
   mmclient_nad_inst_t    nad_inst;
-  mmclient_sys_cb_info_t *cb_info;
+  mmclient_nad_cb_info_t *cb_info;
   struct nad_info_t      *next;
 };
 
@@ -113,7 +113,7 @@ static struct nad_info_t* mmclient_alloc_nad_info
 (
   mmclient_nad_inst_t    nad_inst,
   char*                  nad_hndl,
-  mmclient_sys_cb_info_t *cb_info
+  mmclient_nad_cb_info_t *cb_info
 )
 {
   int rc = MMCLIENT_FAILURE;
@@ -296,6 +296,48 @@ bail:
                            GLOBAL DEFINITIONS
 ============================================================================*/
 /*===========================================================================
+  FUNCTION  mmclient_get_nad_inst_for_nad_hndl
+===========================================================================*/
+/*!
+@brief
+  Function to return the NAD instance associated with the given NAD handle
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl - NAD handle
+*/
+/*=========================================================================*/
+mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
+(
+  mmclient_hndl_t *nad_hndl
+)
+{
+  mmclient_nad_inst_t nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
+  struct nad_info_t   *nad_entry = NULL;
+
+  if (!nad_hndl)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid nad_hndl param!\n", __func__);
+    goto bail;
+  }
+
+  nad_entry = mmclient_lookup_nad_info(nad_hndl);
+  if (!nad_entry)
+  {
+    MMCLIENT_LOG_ERR("%s(): could not find information for handle [%s]\n",
+                     __func__, (char*) nad_hndl);
+    goto bail;
+  }
+
+  nad_inst = nad_entry->nad_inst;
+
+bail:
+  return nad_inst;
+}
+
+/*===========================================================================
   FUNCTION  mmclient_get_num_nad_instances
 ===========================================================================*/
 /*!
@@ -309,10 +351,7 @@ bail:
 @arg *num_nads - will be filled with the number of configured NAD instances
 */
 /*=========================================================================*/
-mmclient_status_t mmclient_get_num_nad_instances
-(
-  uint32_t *num_nads
-)
+mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
 {
   int reti = MM_FAILURE;
   mmclient_status_t rc = MMCLIENT_FAILURE;
@@ -399,7 +438,7 @@ bail:
 mmclient_hndl_t mmclient_get_nad_handle
 (
   mmclient_nad_inst_t    nad_inst,
-  mmclient_sys_cb_info_t *cb_info
+  mmclient_nad_cb_info_t *cb_info
 )
 {
   int                   reti = MM_FAILURE;
@@ -929,13 +968,73 @@ mmclient_status_t mmclient_process_nad_callback
   /* Call the registered callback function */
   if (nad_info->cb_info && nad_info->cb_info->cb)
   {
-    nad_info->cb_info->cb(&nad_ind->cb_info, nad_info->cb_info->userdata);
+    nad_info->cb_info->cb(&nad_ind->ind_info, nad_info->cb_info->userdata);
   }
 
   rc = MMCLIENT_SUCCESS;
 
 bail:
   return rc;
+}
+
+/*============================================================================
+  FUNCTION  mmclient_nad_cleanup_state_for_nad_inst
+============================================================================*/
+  /*!
+  @brief
+    Cleanup references related to the provided NAD instance
+
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
+void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
+{
+  struct nad_info_t *curr = NULL;
+  struct nad_info_t *prev = NULL;
+
+  MMCLIENT_NAD_LIST_MUTEX_LOCK();
+
+  if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst || list_size == 0)
+  {
+    /* NAD instance is invalid or list does not have any entries
+       Nothing to be done */
+    MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+    return;
+  }
+
+  curr = nad_info_list;
+
+  while (curr != NULL)
+  {
+    if (curr->nad_inst == nad_inst)
+    {
+      MMCLIENT_LOG_LOW("%s(): cleanup state for NAD handle [%s] on NAD inst [%d]\n",
+                       __func__, curr->nad_hndl, nad_inst);
+      if (curr == nad_info_list)
+      {
+        nad_info_list = curr->next;
+        list_size--;
+        free(curr);
+        curr = nad_info_list;
+      }
+      else
+      {
+        prev->next = curr->next;
+        list_size--;
+        free(curr);
+        curr = prev->next;
+      }
+    }
+    else
+    {
+      prev = curr;
+      curr = curr->next;
+    }
+  }
+
+  MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
 }
 
 /*===========================================================================

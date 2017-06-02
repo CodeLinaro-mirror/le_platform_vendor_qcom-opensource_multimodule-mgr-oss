@@ -30,10 +30,11 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ******************************************************************************/
-
+#ifdef FEATURE_DATAOSS_TARGET_MCTM
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
+#include <pthread.h>
 
 #include "mmclient_dbus.h"
 #include "mmclient_util.h"
@@ -69,19 +70,31 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 struct mmclient_bw_info_t
 {
-  char                                 nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
-  mmclient_bw_ind_cb_func_t            cb;
-  void                                *user_data;
-  struct mmclient_bw_info_t           *next;
+  mmclient_nad_inst_t         nad_inst;
+  char                        nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_bw_ind_cb_func_t   cb;
+  void                        *user_data;
+  struct mmclient_bw_info_t   *next;
 };
 
 /* Save handle information locally */
 struct mmclient_bw_info_t *bw_hndl_list;
 static int list_size;
 
+pthread_mutex_t clnt_bw_list_mtx = PTHREAD_MUTEX_INITIALIZER;
 
+#define MMCLIENT_BW_LIST_MUTEX_LOCK()                             \
+  MMCLIENT_LOG_LOW("%s(): locking BW list mutex\n", __func__);    \
+  pthread_mutex_lock(&clnt_bw_list_mtx);
 
+#define MMCLIENT_BW_LIST_MUTEX_UNLOCK()                           \
+  MMCLIENT_LOG_LOW("%s(): unlocking BW list mutex\n", __func__);  \
+  pthread_mutex_unlock(&clnt_bw_list_mtx);
 
+extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
+(
+  mmclient_hndl_t *nad_hndl
+);
 
 /*============================================================================
   FUNCTION  mmclient_alloc_bw_hndl
@@ -104,6 +117,9 @@ static int mmclient_alloc_bw_hndl
 {
   int rc = MM_FAILURE;
   struct mmclient_bw_info_t *bw_hndl_entry = NULL;
+
+  MMCLIENT_BW_LIST_MUTEX_LOCK();
+
   if (!nad_hndl)
   {
     MMCLIENT_LOG_ERR("%s(): invalid NAD handle!\n", __func__);
@@ -123,6 +139,7 @@ static int mmclient_alloc_bw_hndl
     goto bail;
   }
 
+  bw_hndl_entry->nad_inst = mmclient_get_nad_inst_for_nad_hndl((mmclient_nad_hndl_t) nad_hndl);
   snprintf(bw_hndl_entry->nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN, "%s", nad_hndl);
   bw_hndl_entry->cb        = cb;
   bw_hndl_entry->user_data = user_data;
@@ -137,21 +154,22 @@ static int mmclient_alloc_bw_hndl
   rc = MM_SUCCESS;
 
   bail:
+    MMCLIENT_BW_LIST_MUTEX_UNLOCK();
     return rc;
 }
 
 /*============================================================================
    FUNCTION  mmclient_lookup_bw_hndl
-  ============================================================================*/
-  /*!
+============================================================================*/
+/*!
   @brief
     Helper function to lookup BW call information for the provided NAD handle
 
   @return Valid handle information if it exists, NULL otherwise
 
   @arg nad_hndl - NAD handle
-  */
-  /*==========================================================================*/
+*/
+/*==========================================================================*/
 static struct mmclient_bw_info_t* mmclient_lookup_bw_hndl
 (
   char *nad_hndl
@@ -159,6 +177,8 @@ static struct mmclient_bw_info_t* mmclient_lookup_bw_hndl
 {
   int found = 0;
   struct mmclient_bw_info_t *bw_hndl_entry = NULL;
+
+  MMCLIENT_BW_LIST_MUTEX_LOCK();
 
   if (!nad_hndl)
   {
@@ -184,14 +204,26 @@ static struct mmclient_bw_info_t* mmclient_lookup_bw_hndl
   }
 
   bail:
+    MMCLIENT_BW_LIST_MUTEX_UNLOCK();
     return bw_hndl_entry;
 }
-
 
 /*============================================================================
                            GLOBAL DEFINITIONS
 ============================================================================*/
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_ind_hdlr
+============================================================================*/
+  /*!
+  @brief
+    Calls the registered callback function when bandwidth indications
+    are received
 
+  @return
+    MMCLIENT_SUCCESS
+    MMCLIENT_FAILURE
+  */
+/*==========================================================================*/
 mmclient_status_t mmclient_bandwidth_ind_hdlr
 (
   mmclient_bw_ind_container_t *cb_params
@@ -207,18 +239,21 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
     goto bail;
   }
 
-  if(cb_params->evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || cb_params->evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
+  if(cb_params->evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV
+       || cb_params->evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
   {
     MMCLIENT_LOG_ERR("%s(): Received invalid event [%d] !\n", __func__, cb_params->evt);
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): callback invoked for NAD [%s] evt [%d]!\n", __func__, (char *)cb_params->nad_hndl, cb_params->evt);
+  MMCLIENT_LOG_MED("%s(): callback invoked for NAD [%s] evt [%d]!\n",
+                   __func__, (char *)cb_params->nad_hndl, cb_params->evt);
 
   bw_list_entry = mmclient_lookup_bw_hndl((char *) cb_params->nad_hndl);
   if(!bw_list_entry)
   {
-    MMCLIENT_LOG_ERR("%s(): Received event on Invalid handle [%s] !\n", __func__, (char *)cb_params->nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): Received event on Invalid handle [%s] !\n",
+                     __func__, (char *)cb_params->nad_hndl);
     goto bail;
   }
 
@@ -232,7 +267,19 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
     return result;
 }
 
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_register_ind
+============================================================================*/
+  /*!
+  @brief
+    Registers for the requested bandwidth related indication on the modem
+    associated with the given NAD handle
 
+  @return
+    MMCLIENT_SUCCESS
+    MMCLIENT_FAILURE
+  */
+/*==========================================================================*/
 mmclient_status_t mmclient_bandwidth_register_ind
 (
   mmclient_nad_hndl_t      nad_hndl,
@@ -257,7 +304,8 @@ mmclient_status_t mmclient_bandwidth_register_ind
     goto bail;
   }
 
-  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
+  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV
+       || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid event!\n", __func__);
     goto bail;
@@ -286,7 +334,8 @@ mmclient_status_t mmclient_bandwidth_register_ind
   msg_hdr->msg_id     = MSG_ID_BANDWIDTH_IND_REG_REQ;
   msg_hdr->client_id  = dbus_client_state->client_id;
 
-  MMCLIENT_LOG_MED("%s(): Registering for BW indication for NAD handle %s!\n", __func__, (char *)nad_hndl);
+  MMCLIENT_LOG_MED("%s(): Registering for BW indication for NAD handle %s!\n",
+                   __func__, (char *)nad_hndl);
 
   bytes = snprintf((char *)bw_query.nad_hndl,
                    MMCLIENT_MAX_NAD_HNDL_LEN,
@@ -313,18 +362,21 @@ mmclient_status_t mmclient_bandwidth_register_ind
 
   if(reti != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): BW ind registration failed for Nad handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_MED("%s(): BW ind registration failed for Nad handle %s!\n",
+                     __func__, (char *)nad_hndl);
     goto bail;
   }
   else
   {
-    MMCLIENT_LOG_MED("%s(): BW ind registration succeeded for Nad handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_MED("%s(): BW ind registration succeeded for Nad handle %s!\n",
+                     __func__, (char *)nad_hndl);
   }
 
   rc = mmclient_alloc_bw_hndl((char *)nad_hndl, bw_cb->cb, bw_cb->user_data);
   if(rc != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): List allocation failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_MED("%s(): List allocation failed for NAD handle %s!\n",
+                     __func__, (char *)nad_hndl);
     goto bail;
   }
 
@@ -338,6 +390,19 @@ mmclient_status_t mmclient_bandwidth_register_ind
     return ret;
 }
 
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_query
+============================================================================*/
+  /*!
+  @brief
+    Quries current bandwidth setting on the modem associated with the
+    given NAD handle
+
+  @return
+    MMCLIENT_SUCCESS
+    MMCLIENT_FAILURE
+  */
+/*==========================================================================*/
 mmclient_status_t mmclient_bandwidth_query
 (
   mmclient_nad_hndl_t      nad_hndl,
@@ -363,7 +428,8 @@ mmclient_status_t mmclient_bandwidth_query
     goto bail;
   }
 
-  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
+  if(evt < MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV
+       || evt > MMCLIENT_BW_UPLINK_DOWNLINK_THROUGHPUT_IND_EV)
   {
     MMCLIENT_LOG_ERR("%s(): client did not pass valid event %d!\n", __func__, evt);
     goto bail;
@@ -417,7 +483,7 @@ mmclient_status_t mmclient_bandwidth_query
     goto bail;
   }
 
-   MMCLIENT_LOG_MED("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
+  MMCLIENT_LOG_MED("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
   *bw_info = (mmclient_bw_ind_info_t)bw_resp.ind_cb;
 
   ret = MMCLIENT_SUCCESS;
@@ -431,4 +497,104 @@ mmclient_status_t mmclient_bandwidth_query
 
 }
 
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_cleanup_state_for_nad_inst
+============================================================================*/
+  /*!
+  @brief
+    Cleanup references related to the provided NAD instance
 
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
+void mmclient_bandwidth_cleanup_state_for_nad_inst
+(
+  mmclient_nad_inst_t nad_inst
+)
+{
+  struct mmclient_bw_info_t *curr = NULL;
+  struct mmclient_bw_info_t *prev = NULL;
+
+  MMCLIENT_BW_LIST_MUTEX_LOCK();
+
+  if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst || list_size == 0)
+  {
+    /* NAD instance is invalid or list does not have any entries
+       Nothing to be done */
+    MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+    return;
+  }
+
+  curr = bw_hndl_list;
+
+  while (curr != NULL)
+  {
+    if (curr->nad_inst == nad_inst)
+    {
+      MMCLIENT_LOG_LOW("%s(): releasing BW information for NAD handle [%s]"
+                       " on NAD inst [%d]\n",
+                       __func__, curr->nad_hndl, nad_inst);
+      if (curr == bw_hndl_list)
+      {
+        bw_hndl_list = curr->next;
+        list_size--;
+        free(curr);
+        curr = bw_hndl_list;
+      }
+      else
+      {
+        prev->next = curr->next;
+        list_size--;
+        free(curr);
+        curr = prev->next;
+      }
+    }
+    else
+    {
+      prev = curr;
+      curr = curr->next;
+    }
+  }
+
+  MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+}
+
+/*============================================================================
+  FUNCTION  mmclient_bandwidth_cleanup_state
+============================================================================*/
+  /*!
+  @brief
+    Cleanup full BW handle list
+
+  @return
+    MM_SUCCESS
+    MM_FAILURE
+  */
+/*==========================================================================*/
+void mmclient_bandwidth_cleanup_state(void)
+{
+  struct mmclient_bw_info_t *curr_node = NULL;
+  struct mmclient_bw_info_t *next_node = NULL;
+
+  MMCLIENT_BW_LIST_MUTEX_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up BW state...\n", __func__);
+
+  curr_node = bw_hndl_list;
+  while (curr_node != NULL)
+  {
+    next_node = curr_node->next;
+    free(curr_node);
+    list_size--;
+    curr_node = next_node;
+  }
+
+  bw_hndl_list = NULL;
+  list_size = 0;
+
+  MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+}
+
+#endif /* FEATURE_DATAOSS_TARGET_MCTM */

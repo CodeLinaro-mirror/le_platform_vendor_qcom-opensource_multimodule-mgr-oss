@@ -58,7 +58,6 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_NAD_SET_NAD_STATUS_REQ,        METHOD_SET_NAD_STATUS },
   { MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ,   METHOD_GET_NAD_DEVICE_INFO },
   { MSG_ID_NAD_RELEASE_NAD_HNDL_REQ,      METHOD_RELEASE_NAD_HANDLE },
-  { MSG_ID_NAD_SYS_IND,                   SIGNAL_NAD_SYS_IND },
   { MSG_ID_NAD_STATUS_CHANGE_IND,         SIGNAL_NAD_STATUS_CHANGE_IND },
   { MSG_ID_DATA_GET_SRVC_HNDL_REQ,        METHOD_DATA_GET_SRVC_HNDL },
   { MSG_ID_DATA_START_CALL_REQ,           METHOD_DATA_START_CALL },
@@ -102,7 +101,11 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_BANDWIDTH_IND_REG_REQ,         METHOD_BW_IND_REG},
   { MSG_ID_BANDWIDTH_QUERY_REQ,           METHOD_BW_QUERY},
   { MSG_ID_BANDWIDTH_THROUGHPUT_IND,      SIGNAL_BW_IND},
-  { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT }
+  { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT },
+  { MSG_ID_SYS_SERVER_DOWN_IND,           SIGNAL_SYS_SERVER_DOWN_IND },
+  { MSG_ID_SYS_SERVER_READY_IND,          SIGNAL_SYS_SERVER_READY_IND },
+  { MSG_ID_SYS_MODEM_OUT_OF_SERVICE_IND,  SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND },
+  { MSG_ID_SYS_MODEM_IN_SERVICE_IND,      SIGNAL_SYS_MODEM_IN_SERVICE_IND }
 };
 
 #define MAX_MSGS (sizeof(mmclient_msg_tbl) / sizeof(mmclient_msg_tbl[0]))
@@ -747,43 +750,6 @@ static int mmclient_process_nad_srvc_msgs
     }
 
     break; /* case MSG_ID_NAD_RELEASE_NAD_HNDL_RESP */
-
-  case MSG_ID_NAD_SYS_IND:
-    {
-      if (TYPE_ENCODE == enc_type)
-      {
-        unsigned char buffer[sizeof(nad_cb_info_t)];
-        nad_ind = *((nad_cb_info_t*) data);
-
-        memcpy(buffer, &nad_ind, sizeof(nad_cb_info_t));
-        msg_data = (unsigned char*) buffer;
-
-        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args, msg_data,
-                                                                 sizeof(nad_cb_info_t)))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to encode message!\n", __func__);
-          goto bail;
-        }
-      }
-
-      if (TYPE_DECODE == enc_type)
-      {
-        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args, &msg_data,
-                                                                 sizeof(nad_cb_info_t)))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to decode message!\n", __func__);
-          goto bail;
-        }
-
-        nad_ind = *((nad_cb_info_t*) msg_data);
-      } /* Type decode*/
-
-      /* Copy the content locally */
-      *( (nad_cb_info_t*) data) = nad_ind;
-
-    } /* MSG_ID_NAD_SYS_IND */
-
-    break;
 
   case MSG_ID_NAD_STATUS_CHANGE_IND:
     {
@@ -3908,7 +3874,88 @@ static int mmclient_process_bandwidth_srvc_msgs
     return rc;
 }
 
+/*============================================================================
+  FUNCTION: mmclient_process_mdmmgr_srvc_msgs
+============================================================================*/
+/*!
+@brief
+  Helper function to process modem manager sys related messages
+*/
+/*==========================================================================*/
+static int mmclient_process_mdmmgr_srvc_msgs
+(
+  mmclient_msg_id_t     msg_id,
+  mmclient_enc_type_t   enc_type,
+  DBusMessageIter       *args,
+  void                  *data
+)
+{
+  int                     rc = MM_FAILURE;
+  unsigned char           *msg_data;  /* Used to encode and decode messages as bytes */
+  mmclient_sys_ind_info_t sys_ind_info;
 
+  if (MSG_ID_INVALID == msg_id || !args || !data)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
+    goto bail;
+  }
+
+  switch(msg_id)
+  {
+  case MSG_ID_SYS_SERVER_DOWN_IND:
+  case MSG_ID_SYS_SERVER_READY_IND:
+  case MSG_ID_SYS_MODEM_OUT_OF_SERVICE_IND:
+  case MSG_ID_SYS_MODEM_IN_SERVICE_IND:
+    {
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char buffer[sizeof(mmclient_sys_ind_info_t)];
+        sys_ind_info = *((mmclient_sys_ind_info_t*) data);
+
+        memcpy(buffer, &sys_ind_info, sizeof(mmclient_sys_ind_info_t));
+        msg_data = (unsigned char*) buffer;
+
+        if (MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args, msg_data,
+                                                                 sizeof(mmclient_sys_ind_info_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message!\n", __func__);
+          goto bail;
+        }
+      } /* Type encode */
+
+      if (TYPE_DECODE == enc_type)
+      {
+        if (MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args, &msg_data,
+                                                                 sizeof(mmclient_sys_ind_info_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode messag!\n", __func__);
+          goto bail;
+        }
+
+        if (!msg_data)
+        {
+          MMCLIENT_LOG_ERR("%s(): msg_data is NULL!\n", __func__);
+          goto bail;
+        }
+
+        sys_ind_info = *((mmclient_sys_ind_info_t*) msg_data);
+      } /* Type decode */
+
+      /* Copy the content locally */
+      *((mmclient_sys_ind_info_t*) data) = sys_ind_info;
+    }
+
+    break;
+
+  default:
+    break;
+  }
+
+  rc = MM_SUCCESS;
+
+bail:
+  return rc;
+}
 
 /*============================================================================
                            GLOBAL DEFINITIONS
@@ -4295,9 +4342,11 @@ int mmclient_dbus_encode_msg
     break;
 
   case SRVC_ID_MDMMGR:
-    /* There is no message as of now which requires encoding and decoding for
-       modem manager service */
-    rc = MM_SUCCESS;
+    rc = mmclient_process_mdmmgr_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode mdmmgr message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   default:
@@ -4409,9 +4458,11 @@ int mmclient_dbus_decode_msg
     break;
 
   case SRVC_ID_MDMMGR:
-    /* There is no message as of now which requires encoding and decoding for
-       modem manager service */
-    rc = MM_SUCCESS;
+    rc = mmclient_process_mdmmgr_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode mdmmgr message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   default:
