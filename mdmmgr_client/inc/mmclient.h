@@ -1576,16 +1576,18 @@ typedef uint32_t mmclient_sim_properties_validity_mask_t;
 #define MMCLIENT_SIM_IMSI_MASK           0x2
 #define MMCLIENT_SIM_MCC_MASK            0x4
 #define MMCLIENT_SIM_MNC_MASK            0x8
-#define MMCLIENT_SUB_NUMBERS_MASK        0x10
+#define MMCLIENT_SUB_NUMBERS_MASK        0x10 /* Set if refresh occured */
 #define MMCLIENT_PREF_LANG_MASK          0x20
 #define MMCLIENT_SERVICE_PROVIDER_NAME_MASK 0x40
-#define MMCLIENT_SERVICE_NUMS_MASK          0x80
+#define MMCLIENT_SERVICE_NUMS_MASK          0x80 /* Set if refresh occured */
 #define MMCLIENT_PIN_REQUIRED_MASK          0x100
 #define MMCLIENT_LOCKED_PINS_MASK           0x200
 #define MMCLIENT_CARD_IDENTIFIER_MASK       0x400 /* ICCID */
 #define MMCLIENT_FIXED_DAILING_MASK         0x800
 #define MMCLIENT_BARRED_DAILING_MASK        0x1000
 #define MMCLIENT_SIM_RETRIES_MASK           0x2000
+#define MMCLIENT_SIM_APP_TYPE_MASK          0x4000
+#define MMCLIENT_SIM_AID_LEN_MASK           0x8000
 
 #define MMCLIENT_SIM_SPN_LEN              (15)
 #define MMCLIENT_SIM_MAX_PREF_LANG_LEN    (30)
@@ -1605,6 +1607,16 @@ typedef struct
   uint8_t puk2_retries;
 } mmclient_sim_retry_pin_info_t;
 
+typedef enum
+{
+  MMCLIENT_SIM_APP_TYPE_UNKNOWN = 0x00, /* Unknown */
+  MMCLIENT_SIM_APP_TYPE_SIM     = 0x01, /* SIM card (2G) */
+  MMCLIENT_SIM_APP_TYPE_USIM    = 0x02, /* USIM application (3G) */
+  MMCLIENT_SIM_APP_TYPE_RUIM    = 0x03, /* RUIM card */
+  MMCLIENT_SIM_APP_TYPE_CSIM    = 0x04, /* CSIM application */
+  MMCLIENT_SIM_APP_TYPE_ISIM    = 0x05, /* ISIM application */
+} mmclient_sim_app_type_t;
+
 typedef struct
 {
   mmclient_sim_availability_t              availability;
@@ -1620,6 +1632,8 @@ typedef struct
   uint8_t                                  fixed_dialing_enabled;
   uint8_t                                  barred_dialing_enabled;
   mmclient_sim_retry_pin_info_t            pin_retries;
+  mmclient_sim_app_type_t                  app_type;
+  uint32_t                                 aid_len; /* App ID Length - to determine 2g or 3g card*/
   mmclient_sim_properties_validity_mask_t  validity_mask;
 } mmclient_sim_properties_t;
 
@@ -1665,6 +1679,8 @@ typedef struct
   uint16_t                 rec_count; /* liner-fixed files only */
 } mmclient_sim_file_attributes_t;
 
+/* Deprecated - use mmclient_sim_register_ind and pass mmclient_sim_ind_cb_fn_t
+                to register for sim indications */
 typedef void (*mmclient_sim_cb_func_t)
 (
   mmclient_sim_availability_t sim_avail,
@@ -1702,7 +1718,7 @@ typedef void (*mmclient_sim_ind_cb_fn_t)
 mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 (
   mmclient_nad_hndl_t      nad_hndl,
-  mmclient_sim_cb_func_t   cb,
+  mmclient_sim_cb_func_t   cb, /* Deprecated - use mmclient_sim_register_ind */
   void                     *user_data
 );
 
