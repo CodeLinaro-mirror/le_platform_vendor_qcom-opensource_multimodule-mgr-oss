@@ -645,11 +645,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
     MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
 
     /* Fill in the data into the pointer passed by the client  */
-    ce->ip_family = ce_reason.ip_family;
-    ce->ip4.type  = ce_reason.ip4.type;
-    ce->ip4.code  = ce_reason.ip4.code;
-    ce->ip6.type  = ce_reason.ip6.type;
-    ce->ip6.code  = ce_reason.ip6.code;
+    memcpy(ce, &ce_reason, sizeof(mmclient_call_end_reason_t));
 
     mmclient_free_msg_hdr(msg_hdr);
     return MMCLIENT_SUCCESS;

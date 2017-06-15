@@ -36,7 +36,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
-
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -407,9 +406,11 @@ typedef struct
   mmclient_ip_family_t ip_family;
   mmclient_tech_pref_t tech_pref;
   mmclient_auth_pref_t auth_pref;
-  unsigned char                 apn_name[MMCLIENT_MAX_APN_LEN];
-  unsigned char                 user_name[MMCLIENT_MAX_USERNAME_LEN];
-  unsigned char                 password[MMCLIENT_MAX_PASSWORD_LEN];
+  unsigned char        apn_name[MMCLIENT_MAX_APN_LEN];
+  unsigned char        user_name[MMCLIENT_MAX_USERNAME_LEN];
+  unsigned char        password[MMCLIENT_MAX_PASSWORD_LEN];
+  uint8_t              enable_silent_retry; /* Default Disabled (0) */
+  uint8_t              enable_partial_retry; /* Default Disabled (0) */
 } mmclient_call_params_t;
 
 typedef struct
@@ -474,9 +475,21 @@ typedef struct
 
 typedef struct
 {
-  mmclient_ip_family_t  ip_family;
-  mmclient_ce_info_t    ip4;
-  mmclient_ce_info_t    ip6;
+  unsigned char apn_name[MMCLIENT_MAX_APN_LEN];
+  uint8_t       is_ipv4_throttled;
+  uint8_t       is_ipv6_throttled;
+  uint32_t      remaining_ipv4_throttled_time; /* In Milliseconds */
+  uint32_t      remaining_ipv6_throttled_time; /* In Milliseconds */
+}mmclient_throttle_info_t;
+
+typedef struct
+{
+  mmclient_ip_family_t     ip_family;
+  mmclient_ce_info_t       ip4;
+  mmclient_ce_info_t       ip6;
+  uint8_t                  is_ipv4_reason_permanent;
+  uint8_t                  is_ipv6_reason_permanent;
+  mmclient_throttle_info_t throttle_info;
 } mmclient_call_end_reason_t;
 
 typedef void (*mmclient_data_cb_func_t)
