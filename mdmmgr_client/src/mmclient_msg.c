@@ -106,7 +106,11 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_SYS_SERVER_DOWN_IND,           SIGNAL_SYS_SERVER_DOWN_IND },
   { MSG_ID_SYS_SERVER_READY_IND,          SIGNAL_SYS_SERVER_READY_IND },
   { MSG_ID_SYS_MODEM_OUT_OF_SERVICE_IND,  SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND },
-  { MSG_ID_SYS_MODEM_IN_SERVICE_IND,      SIGNAL_SYS_MODEM_IN_SERVICE_IND }
+  { MSG_ID_SYS_MODEM_IN_SERVICE_IND,      SIGNAL_SYS_MODEM_IN_SERVICE_IND },
+  { MSG_ID_DATA_SYSTEM_IND_REG_REQ,       METHOD_DATA_SYSTEM_IND_REG},
+  { MSG_ID_DATA_SYSTEM_QUERY_REQ,         METHOD_DATA_SYSTEM_QUERY},
+  { MSG_ID_DATA_SYSTEM_IND,               SIGNAL_DATA_SYSTEM_IND},
+  { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT }
 };
 
 #define MAX_MSGS (sizeof(mmclient_msg_tbl) / sizeof(mmclient_msg_tbl[0]))
@@ -3980,6 +3984,154 @@ bail:
 }
 
 /*============================================================================
+  FUNCTION: mmclient_process_dsd_srvc_msgs
+============================================================================*/
+/*!
+@brief
+  Helper function to process data system related messages
+*/
+/*==========================================================================*/
+static int mmclient_process_dsd_srvc_msgs
+(
+  mmclient_msg_id_t     msg_id,
+  mmclient_enc_type_t   enc_type,
+  DBusMessageIter       *args,
+  void                  *data
+)
+{
+  int      rc = MM_FAILURE;
+  uint16_t dsd_resp = MM_FAILURE;
+
+  if (MSG_ID_INVALID == msg_id || !args || !data)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
+    goto bail;
+  }
+
+  switch(msg_id)
+  {
+    case MSG_ID_DATA_SYSTEM_IND_REG_REQ:
+    case MSG_ID_DATA_SYSTEM_QUERY_REQ:
+
+      if (TYPE_ENCODE == enc_type)
+      {
+        unsigned char buffer[sizeof(mmclient_data_sys_req_param_t)];
+        memcpy(buffer, data, sizeof(mmclient_data_sys_req_param_t));
+
+        if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                buffer,
+                                                                sizeof(mmclient_data_sys_req_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* TYPE_ENCODE */
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload = NULL;
+        if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                &msg_payload,
+                                                                sizeof(mmclient_data_sys_req_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        /* Copy the content locally */
+        memcpy(data, msg_payload, sizeof(mmclient_data_sys_req_param_t));
+
+        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s\n",
+                           __func__, (char *)((mmclient_data_sys_req_param_t *)data)->nad_hndl);
+
+      } /* TYPE_DECODE */
+
+      break; /* case MSG_ID_DATA_SYSTEM_IND_REG_REQ || MSG_ID_DATA_SYSTEM_QUERY_REQ */
+
+    case MSG_ID_DATA_SYSTEM_IND_REG_RESP:
+
+      if (TYPE_ENCODE == enc_type)
+      {
+        dsd_resp = *((uint16_t*) data);
+        MMCLIENT_LOG_MED("%s(): Sending DSD ind reg response : %s\n", __func__,
+                                                               (dsd_resp == MM_SUCCESS)? "Success":"Failure");
+        if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &dsd_resp))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
+                      __func__, SRVC_ID_DATA_SYSTEM, msg_id);
+          goto bail;
+        }
+      }
+      else if(TYPE_DECODE == enc_type)
+      {
+        if (DBUS_TYPE_UINT16 == dbus_message_iter_get_arg_type(args))
+        {
+          dbus_message_iter_get_basic(args, &dsd_resp);
+        }
+        else
+        {
+          MMCLIENT_LOG_ERR("%s(): unexpected argument type received!\n", __func__);
+          goto bail;
+        }
+
+        MMCLIENT_LOG_MED("%s(): DSD ind reg response: %d\n", __func__, dsd_resp);
+        *( (int*) data ) = dsd_resp;
+      }
+
+      break; /* case MSG_ID_DATA_SYSTEM_QUERY_REQ */
+
+    case MSG_ID_DATA_SYSTEM_QUERY_RESP:
+    case MSG_ID_DATA_SYSTEM_IND:
+
+      if(TYPE_ENCODE == enc_type)
+      {
+        unsigned char buffer[sizeof(mmclient_data_sys_info_param_t)];
+        memcpy(buffer, data, sizeof(mmclient_data_sys_info_param_t));
+
+        if(MM_SUCCESS != mmclient_dbus_encode_msg_as_byte_array(args,
+                                                                buffer,
+                                                                sizeof(mmclient_data_sys_info_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to encode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+      } /* TYPE_ENCODE */
+      else if(TYPE_DECODE == enc_type)
+      {
+        unsigned char *msg_payload = NULL;
+        if(MM_SUCCESS != mmclient_dbus_decode_msg_as_byte_array(args,
+                                                                &msg_payload,
+                                                                sizeof(mmclient_data_sys_info_param_t)))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to decode message as byte array!\n", __func__);
+          goto bail;
+        }
+
+        /* Copy the content locally */
+        memcpy(data, msg_payload, sizeof(mmclient_data_sys_info_param_t));
+
+        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s\n",
+                    __func__, (char *)((mmclient_data_sys_info_param_t *)data)->nad_hndl);
+
+      } /* TYPE_DECODE */
+
+      break; /*case MSG_ID_DATA_SYSTEM_QUERY_RESP || case MSG_ID_DATA_SYSTEM_IND */
+
+    default:
+
+      MMCLIENT_LOG_ERR("%s(): Unrecognized msg id %d!", __func__, msg_id);
+      goto bail;
+      break;
+  }
+
+  rc = MM_SUCCESS;
+
+  bail:
+    return rc;
+}
+
+/*============================================================================
                            GLOBAL DEFINITIONS
 ============================================================================*/
 
@@ -4346,6 +4498,11 @@ int mmclient_dbus_encode_msg
     break;
 
   case SRVC_ID_DATA_SYSTEM:
+    rc = mmclient_process_dsd_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to encode DSD message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_BW_REG:
@@ -4462,6 +4619,11 @@ int mmclient_dbus_decode_msg
     break;
 
   case SRVC_ID_DATA_SYSTEM:
+    rc = mmclient_process_dsd_srvc_msgs(msg_id, enc_type, args, data);
+    if (MM_SUCCESS != rc)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to decode DSD message ID [%d]\n", __func__, msg_id);
+    }
     break;
 
   case SRVC_ID_BW_REG:

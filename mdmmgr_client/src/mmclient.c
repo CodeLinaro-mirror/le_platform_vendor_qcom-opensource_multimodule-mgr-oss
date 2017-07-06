@@ -49,6 +49,7 @@ extern int mmclient_data_cleanup_state(void);
 extern int mmclient_nw_reg_cleanup_state(void);
 extern int mmclient_sim_cleanup_state(void);
 extern void mmclient_bandwidth_cleanup_state(void);
+extern void mmclient_dsd_cleanup_state(void);
 extern int mmclient_nad_cleanup_state(void);
 
 static int cleanup_complete = FALSE;
@@ -219,6 +220,7 @@ void mmclient_cleanup_state(void)
   (void) mmclient_nw_reg_cleanup_state();
   (void) mmclient_sim_cleanup_state();
   (void) mmclient_bandwidth_cleanup_state();
+  (void) mmclient_dsd_cleanup_state();
   (void) mmclient_nad_cleanup_state();
 }
 

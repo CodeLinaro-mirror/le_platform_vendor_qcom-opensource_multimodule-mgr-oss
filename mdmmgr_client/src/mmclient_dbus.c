@@ -136,10 +136,16 @@ extern mmclient_status_t mmclient_bandwidth_ind_hdlr
   mmclient_bw_ind_container_t *cb
 );
 
+extern mmclient_status_t mmclient_dsd_ind_hdlr
+(
+  mmclient_data_sys_info_param_t *cb
+);
+
 extern void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_bandwidth_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
+extern void mmclient_dsd_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 
 pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -345,6 +351,14 @@ static int mmclient_dbus_register_signals(DBusError *error)
   dbus_bus_add_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
 
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_DATA_SYSTEM_IND);
+
+  dbus_bus_add_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
   rc = MM_SUCCESS;
 
 bail:
@@ -462,6 +476,14 @@ static int mmclient_dbus_unregister_signals(DBusError *error)
   dbus_bus_remove_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
 
+  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+           MM_SERVER_OBJECT_PATH,
+           MM_SERVER_INTERFACE_NAME,
+           SIGNAL_DATA_SYSTEM_IND);
+
+  dbus_bus_remove_match(conn_state->conn, rule, error);
+  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+
   /* NameOwnerChanged signal is emitted whenever a process owns or loses ownership of a connection
      We can use this signal to detect when server process dies and cleanup state accordingly */
   snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
@@ -471,7 +493,6 @@ static int mmclient_dbus_unregister_signals(DBusError *error)
 
   dbus_bus_remove_match(conn_state->conn, rule, error);
   MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
-
 
   rc = MM_SUCCESS;
 
@@ -926,6 +947,7 @@ static int mmclient_handle_mdmmgr_indications
         mmclient_nw_reg_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
         mmclient_sim_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
         mmclient_bandwidth_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
+        mmclient_dsd_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
         mmclient_nad_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
       }
       else if (MMCLIENT_SYS_IND_IS == sys_ind_info.data.system_status.sys_ind)
@@ -944,6 +966,57 @@ static int mmclient_handle_mdmmgr_indications
 
 bail:
   return result;
+}
+
+/*============================================================================
+  FUNCTION: mmclient_handle_dsd_indications
+============================================================================*/
+/*!
+@brief
+  Helper method to process DSD signals
+*/
+/*==========================================================================*/
+static int mmclient_handle_dsd_indications
+(
+  DBusConnection     *conn,
+  DBusMessage        *msg,
+  mmclient_msg_hdr_t *hdr,
+  DBusMessageIter    *args,
+  DBusError          *err
+)
+{
+  mmclient_data_sys_info_param_t client_cb;
+
+  if (!conn || !msg || !hdr || !args)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    return MM_FAILURE;
+  }
+
+  switch (hdr->msg_id)
+  {
+    case MSG_ID_DATA_SYSTEM_IND:
+
+      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
+                                                 (void*) &client_cb, err))
+      {
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        return MM_FAILURE;
+      }
+      break;
+
+    default:
+      MMCLIENT_LOG_ERR("%s(): unknown indication type [%d]\n", __func__, hdr->msg_id);
+      return MM_FAILURE;
+  }
+
+  if (MMCLIENT_SUCCESS != mmclient_dsd_ind_hdlr(&client_cb))
+  {
+    MMCLIENT_LOG_ERR("%s(): callback invocation failed!\n", __func__);
+    return MM_FAILURE;
+  }
+
+  return MM_SUCCESS;
 }
 
 /*============================================================================
@@ -1154,6 +1227,19 @@ static DBusHandlerResult mmclient_dbus_msg_filter
       }
 
       break; /* SRVC_ID_MDMMGR */
+
+    case SRVC_ID_DATA_SYSTEM:
+      {
+        if (MM_SUCCESS != mmclient_handle_dsd_indications(conn, message,
+                                                          signal_hdr, &signal_iter, &err))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to pass DSD signal!\n", __func__);
+          break;
+        }
+
+      }
+
+      break; /* case SRVC_ID_DATA_SYSTEM */
     }
 
     dbus_error_free(&err);

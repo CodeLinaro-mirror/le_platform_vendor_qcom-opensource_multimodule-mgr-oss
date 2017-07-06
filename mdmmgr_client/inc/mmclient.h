@@ -2033,6 +2033,158 @@ mmclient_status_t mmclient_sim_get_file_attributes
   mmclient_sim_file_attributes_t     *sim_file_attributes
 );
 
+/*============================================================================
+                        DATA SYSTEM STATUS DEFS
+============================================================================*/
+typedef enum
+{
+  MMCLIENT_DATA_SYS_TECH_3GPP   = 0,
+  MMCLIENT_DATA_SYS_TECH_3GPP2  = 1,
+  MMCLIENT_DATA_SYS_TECH_WLAN   = 2
+} mmclient_data_sys_tech_t;
+
+typedef enum
+{
+  MMCLIENT_DATA_SYS_RAT_NULL_BEARER  = 0x0,
+  MMCLIENT_DATA_SYS_RAT_3GPP_WCDMA   = 0x1,
+  MMCLIENT_DATA_SYS_RAT_3GPP_GERAN   = 0x2,
+  MMCLIENT_DATA_SYS_RAT_3GPP_LTE     = 0x3,
+  MMCLIENT_DATA_SYS_RAT_3GPP_TDSCDMA = 0x4,
+  MMCLIENT_DATA_SYS_RAT_3GPP_WLAN    = 0x5,
+  MMCLIENT_DATA_SYS_RAT_3GPP2_1X     = 0x65,
+  MMCLIENT_DATA_SYS_RAT_3GPP2_HRPD   = 0x66,
+  MMCLIENT_DATA_SYS_RAT_3GPP2_EHRPD  = 0x67,
+  MMCLIENT_DATA_SYS_RAT_3GPP2_WLAN   = 0x68,
+  MMCLIENT_DATA_SYS_RAT_WLAN         = 0xC9
+} mmclient_data_sys_rat_value_t;
+
+/* SO mask unspecified */
+#define MMCLIENT_DATA_SYS_SO_MASK_UNSPEC               (0x0000000000000000ull)
+
+/* 3GPP SO masks */
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_WCDMA           (0x0000000000000001ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_HSDPA           (0x0000000000000002ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_HSUPA           (0x0000000000000004ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_HSDPAPLUS       (0x0000000000000008ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_DC_HSDPAPLUS    (0x0000000000000010ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_64QAM           (0x0000000000000020ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_HSPA            (0x0000000000000040ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_GPRS            (0x0000000000000080ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_EDGE            (0x0000000000000100ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_GSM             (0x0000000000000200ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_S2B             (0x0000000000000400ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_LTD_SRVC    (0x0000000000000800ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_FDD         (0x0000000000001000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_TDD         (0x0000000000002000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_TDSCDMA     (0x0000000000004000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_DC_HSUPA    (0x0000000000008000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_CA_DL       (0x0000000000010000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP_LTE_CA_UL       (0x0000000000020000ull)
+
+/* 3GPP2 SO masks */
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_1X_IS95        (0x0000000001000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_1X_IS2000      (0x0000000002000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_1X_IS2000_RELA (0x0000000004000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REV0_DPA   (0x0000000008000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVA_DPA   (0x0000000010000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVB_DPA   (0x0000000020000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVA_MPA   (0x0000000040000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVB_MPA   (0x0000000080000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVA_EMPA  (0x0000000100000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVB_EMPA  (0x0000000200000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_REVB_MMPA  (0x0000000400000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_HDR_EVDO_FMC   (0x0000000800000000ull)
+#define MMCLIENT_DATA_SYS_SO_MASK_3GPP2_1X_CS          (0x0000001000000000ull)
+
+typedef struct
+{
+  uint8_t                       tech_valid;
+  mmclient_data_sys_tech_t      tech;
+  uint8_t                       rat_valid;
+  mmclient_data_sys_rat_value_t rat;
+  uint8_t                       so_mask_valid;
+  uint64_t                      so_mask;
+} mmclient_data_sys_status_ind_t;
+
+typedef struct
+{
+  mmclient_nad_inst_t            nad_inst;
+  mmclient_data_sys_status_ind_t data_sys_status;
+} mmclient_data_sys_status_ind_info_t;
+
+typedef void (*mmclient_data_sys_ind_cb_func_t)
+                  (mmclient_data_sys_status_ind_info_t*, void*);
+
+typedef struct
+{
+  mmclient_data_sys_ind_cb_func_t cb_func;
+  void                            *user_data;
+} mmclient_data_sys_cb_info_t;
+
+typedef struct
+{
+  uint8_t suppress_so_mask_change;
+  uint8_t deregister;
+} mmclient_data_sys_reg_options_t;
+
+/*===========================================================================
+  FUNCTION  mmclient_query_data_sys_status
+===========================================================================*/
+/*!
+@brief
+  Function to get current Data System Status
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl - NAD handle
+@arg data_sys_info - Data System Status info
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_query_data_sys_status
+(
+  mmclient_nad_hndl_t                 nad_hndl,
+  mmclient_data_sys_status_ind_info_t *data_sys_info
+);
+
+/*===========================================================================
+  FUNCTION  mmclient_register_data_sys_status_ind
+===========================================================================*/
+/*!
+@brief
+  Function to register Data System Status indications
+
+@return
+  MMCLIENT_SUCCESS
+  MMCLIENT_FAILURE
+
+@arg nad_hndl    - NAD handle
+@arg cb_info     - Data System Status callback info
+@arg reg_options - Registratio options
+
+@note
+  Dependencies
+    - mmclient_get_nad_handle() should have been called
+
+  Side-effects
+    - None
+*/
+/*=========================================================================*/
+mmclient_status_t mmclient_register_data_sys_status_ind
+(
+  mmclient_nad_hndl_t              nad_hndl,
+  mmclient_data_sys_cb_info_t     *cb_info,
+  mmclient_data_sys_reg_options_t *reg_options
+);
+
 /*=================================================================================
   FUNCTION: mmclient_init
 =================================================================================*/

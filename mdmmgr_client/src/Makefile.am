@@ -40,7 +40,8 @@ libmdmmgr_client_sources = mmclient.c \
                            mmclient_ds_hdlr.c \
                            mmclient_sim_hdlr.c \
                            mmclient_nw_reg_hdlr.c \
-                           mmclient_bw_hdlr.c
+                           mmclient_bw_hdlr.c \
+                           mmclient_dsd_hdlr.c
 
 lib_LTLIBRARIES += libmdmmgr_client.la
 libmdmmgr_client_la_CC = @CC@

@@ -167,6 +167,13 @@ typedef enum
   MSG_ID_BANDWIDTH_QUERY_REQ,
   MSG_ID_BANDWIDTH_QUERY_RESP,
 
+  /* Data System Status */
+  MSG_ID_DATA_SYSTEM_IND_REG_REQ,
+  MSG_ID_DATA_SYSTEM_IND_REG_RESP,
+  MSG_ID_DATA_SYSTEM_IND,
+  MSG_ID_DATA_SYSTEM_QUERY_REQ,
+  MSG_ID_DATA_SYSTEM_QUERY_RESP,
+
   MSG_ID_MDMMGR_CLIENT_DISCONNECT,
 
   /* Sys indications */
@@ -233,6 +240,10 @@ typedef enum
 #define METHOD_BW_IND_REG                       "mmclient_bandwidth_register"
 #define METHOD_BW_QUERY                         "mmclient_bandwidth_query"
 #define SIGNAL_BW_IND                           "mmclient_bandwidth_ind"
+
+#define METHOD_DATA_SYSTEM_IND_REG              "mmclient_data_system_ind_register"
+#define METHOD_DATA_SYSTEM_QUERY                "mmclient_data_system_query"
+#define SIGNAL_DATA_SYSTEM_IND                  "mmclient_data_system_ind"
 
 #define METHOD_MDMMGR_CLIENT_DISCONNECT         "mmclient_dbus_client_disconnect"
 
@@ -462,6 +473,19 @@ typedef struct
   mmclient_nw_reg_validity_mask_t validity_mask;
   char                            nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
 }mmclient_nw_reg_register_ind_t;
+
+/* Data System Status Params */
+typedef struct
+{
+  char                            nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_data_sys_reg_options_t reg_options;
+} mmclient_data_sys_req_param_t;
+
+typedef struct
+{
+  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  mmclient_data_sys_status_ind_info_t data_sys_info;
+} mmclient_data_sys_info_param_t;
 
 /*============================================================================
                          GLOBAL DECLARATIONS
