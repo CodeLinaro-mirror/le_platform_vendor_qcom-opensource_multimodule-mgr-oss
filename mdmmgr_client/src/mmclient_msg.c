@@ -4609,6 +4609,7 @@ int mmclient_dbus_send_msg_sync
   {
     MMCLIENT_LOG_ERR("%s(): Failed to send message!\nName: %s Err: %s\n",
                      __func__, err.name, err.message);
+    dbus_message_unref(msg);
     goto bail;
   }
 
@@ -4638,6 +4639,7 @@ int mmclient_dbus_send_msg_sync
                                            resp_data, &err))
   {
     MMCLIENT_LOG_ERR("%s(): msg decoding failed!\n", __func__);
+    dbus_message_unref(reply_msg);
     goto bail;
   }
 
@@ -4698,6 +4700,8 @@ int mmclient_dbus_send_signal
     goto bail;
   }
 
+  /* Not expecting a reply */
+  dbus_message_set_no_reply(msg, TRUE);
   if (!dbus_connection_send(conn, msg, NULL))
   {
     MMCLIENT_LOG_ERR("%s(): failed to send reply message!\n", __func__);
