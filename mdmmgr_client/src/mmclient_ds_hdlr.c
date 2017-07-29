@@ -181,12 +181,12 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
   /*Use the IPC to invoke acquire Data service handle from Modem Manager on the NAD
   instance corresponding to the NAD handle provided here*/
 
-  int i,ret = MM_FAILURE;
+  int                   i,ret = MM_FAILURE;
+  unsigned char         data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  unsigned char data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
 
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
@@ -272,7 +272,7 @@ bail:
   MMCLIENT_SUCCESS
   MMCLIENT_FAILURE
 
-@arg data_hndl - Data call handle
+@arg dh - Data call handle
 
 @note
   Dependencies
@@ -287,12 +287,11 @@ mmclient_status_t mmclient_data_release_srvc_hndl
   mmclient_data_hndl_t  dh
 )
 {
-  int i = 0, ret = MM_FAILURE;
+  int                   i = 0, ret = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  int data_hndl;
 
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(dh, &i))
   {
@@ -394,11 +393,11 @@ mmclient_status_t mmclient_data_start_call
   mmclient_call_params_t  *call_params
 )
 {
- int i, ret = MM_FAILURE, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                             i, ret = MM_FAILURE, reti = MM_FAILURE;
+  mmclient_dbus_state_t           *dbus_client_state = NULL;
+  mmclient_msg_hdr_t              *msg_hdr = NULL;
+  DBusMessage                     *message = NULL;
+  DBusConnection                  *conn = NULL;
   mmclient_data_call_param_info_t data_call_param;
 
   memset(&data_call_param, 0, sizeof(data_call_param));
@@ -439,7 +438,7 @@ mmclient_status_t mmclient_data_start_call
             (char *)mm_ds_client_info[i].data_hndl,
             MMCLIENT_MAX_DATA_HNDL_LEN);
 
-   data_call_param.call_params = *((mmclient_call_params_t *)call_params);
+    data_call_param.call_params = *((mmclient_call_params_t *)call_params);
 
     MMCLIENT_LOG_LOW("%s(): CLIENT DATA handle     %s!\n", __func__, (data_call_param.data_hndl));
     MMCLIENT_LOG_LOW("%s(): CLIENT IP family       %d!\n", __func__, (data_call_param.call_params.ip_family));
@@ -1063,13 +1062,14 @@ mmclient_status_t mmclient_profile_query
   mmclient_profile_id_t     *prof_num
 )
 {
-  int i,ret = MM_FAILURE;
+  int                   ret = MM_FAILURE;
+  int                   bytes = 0;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
   mmclient_prof_param_t  profile_param;
-  int bytes = 0;
+
   memset(&profile_param, 0, sizeof(profile_param));
 
   /* Send message via DBUS */
@@ -1160,23 +1160,23 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_profile_create
 (
-  mmclient_nad_hndl_t         nad_hndl,
+  mmclient_nad_hndl_t        nad_hndl,
   mmclient_profile_params_t  *profile_params,
   mmclient_profile_id_t      *prof_num
 )
 {
-  int i,ret = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
-  mmclient_data_call_param_info_t  data_profile_param;
-  mmclient_prof_param_t            profile_param;
-  int bytes = 0;
+  int                    ret = MM_FAILURE;
+  int                    bytes = 0;
+  mmclient_prof_param_t  profile_param;
+  mmclient_dbus_state_t  *dbus_client_state = NULL;
+  mmclient_msg_hdr_t     *msg_hdr = NULL;
+  DBusMessage            *message = NULL;
+  DBusConnection         *conn = NULL;
+
   memset(&profile_param, 0, sizeof(profile_param));
 
   /* Send message via DBUS */
-    MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
 
   /* Get message object */
   message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_PROFILE_CREATE_REQ, NULL);
@@ -1266,16 +1266,16 @@ mmclient_status_t mmclient_profile_delete
   mmclient_profile_id_t  prof_num
 )
 {
-  int i,ret = MM_FAILURE;
-  uint32_t reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                            ret = MM_FAILURE;
+  uint32_t                       reti = MM_FAILURE;
+  mmclient_dbus_state_t          *dbus_client_state = NULL;
+  mmclient_msg_hdr_t             *msg_hdr = NULL;
+  DBusMessage                    *message = NULL;
+  DBusConnection                 *conn = NULL;
   mmclient_profile_delete_info_t data_profile_param;
 
   /* Send message via DBUS */
-    MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
+  MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
 
   /* Get message object */
   message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_PROFILE_DELETE_REQ, NULL);
@@ -1356,14 +1356,14 @@ mmclient_status_t mmclient_profile_modify
   mmclient_profile_params_t  *new_profile_params
 )
 {
-  int i,ret = MM_FAILURE;
-  uint32_t reti = MM_FAILURE;
+  int                   ret = MM_FAILURE;
+  int                   bytes = 0;
+  uint32_t              reti = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_prof_param_t  profile_param;
-  int bytes = 0;
+  mmclient_prof_param_t profile_param;
 
   if(!nad_hndl || !new_profile_params)
   {
@@ -1463,14 +1463,14 @@ mmclient_status_t mmclient_profile_set_initial_attach
   mmclient_profile_id_t  prof_num
 )
 {
-  int i,ret = MM_FAILURE;
-  uint32_t reti = MM_FAILURE;
+  int                   ret = MM_FAILURE;
+  int                   bytes = 0;
+  uint32_t              reti = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  mmclient_prof_param_t  profile_param;
-  int bytes = 0;
+  mmclient_prof_param_t profile_param;
 
   if(!nad_hndl)
   {

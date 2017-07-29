@@ -43,6 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                              COMMON DEFS
 ============================================================================*/
 #define MMCLIENT_MAX_DBUS_NAME_LEN  (256)
+#define VAR_UNUSED(X) (void)(X)
 
 typedef enum
 {

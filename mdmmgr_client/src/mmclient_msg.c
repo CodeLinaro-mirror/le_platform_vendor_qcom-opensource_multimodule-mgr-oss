@@ -137,32 +137,6 @@ static mmclient_txn_id_t mmclient_dbus_generate_txn_id(void)
 }
 
 /*============================================================================
-  FUNCTION: mmclient_dbus_struct_parse
-============================================================================*/
-/*!
-@brief
-  Check whether passed dbus_type is matching to the one encoded
-*/
-/*==========================================================================*/
-static int mmclient_dbus_struct_parse(int dbus_type, DBusMessageIter **iter, void *ptr)
-{
-   if(dbus_type == dbus_message_iter_get_arg_type(*iter))
-   {
-     dbus_message_iter_get_basic(*iter, ptr);
-     dbus_message_iter_next(*iter);
-     MMCLIENT_LOG_MED("%s() Parsed dbus type %d \n",__func__, dbus_type);
-   }
-   else
-   {
-     MMCLIENT_LOG_ERR("%s() Expected %d and Received %d type did not match \n",
-                      __func__, dbus_type, dbus_message_iter_get_arg_type(*iter));
-     return MMCLIENT_FAILURE;
-   }
-
-   return MMCLIENT_SUCCESS;
-}
-
-/*============================================================================
   FUNCTION: mmclient_dbus_encode_msg_as_byte_array
 ============================================================================*/
 /*!
@@ -844,21 +818,19 @@ static int mmclient_process_data_srvc_msgs
   void                  *data
 )
 {
-  int rc = MM_FAILURE, j;
-  uint32_t i;
-  unsigned char  *nad_hndl = NULL;
-  unsigned char   *data_hndl = NULL;
-  uint16_t start_data_resp = MM_FAILURE;
-  uint16_t stop_data_resp  = MM_FAILURE;
-  mmclient_data_call_param_info_t      data_call_params;
-  mmclient_data_call_param_info_t      call_params_str;
-  mmclient_call_info_formatter_t       data_info_params;
-  mmclient_netmgr_cb_cmd_t             data_cb;
-  mmclient_call_info_param_info_t      data_cb_struct;
-  mmclient_call_end_reason_t           ce;
-  mmclient_data_bearer_tech_t          bt;
-  DBusMessageIter iter_struct;
-  DBusMessageIter *iter_struct_ptr = NULL;
+  int                              rc = MM_FAILURE;
+  unsigned char                    *nad_hndl = NULL;
+  unsigned char                    *data_hndl = NULL;
+  uint16_t                         start_data_resp = MM_FAILURE;
+  uint16_t                         stop_data_resp  = MM_FAILURE;
+  mmclient_data_call_param_info_t  data_call_params;
+  mmclient_data_call_param_info_t  call_params_str;
+  mmclient_call_info_formatter_t   data_info_params;
+  mmclient_netmgr_cb_cmd_t         data_cb;
+  mmclient_call_info_param_info_t  data_cb_struct;
+  mmclient_call_end_reason_t       ce;
+  mmclient_data_bearer_tech_t      bt;
+  DBusMessageIter                  iter_struct;
 
   memset(&data_call_params, 0, sizeof(data_call_params));
   memset(&call_params_str, 0, sizeof(call_params_str));
@@ -1445,15 +1417,13 @@ static int mmclient_process_profile_srvc_msgs
   void               *data
 )
 {
-  int rc = MM_FAILURE;
-  uint32_t reti = MM_FAILURE;
-  unsigned char  *nad_hndl = NULL;
-  DBusMessageIter iter_struct;
-  DBusMessageIter *iter_struct_ptr = NULL;
-  mmclient_data_call_param_info_t      data_profile_params;
-  uint32_t                             prof_num;
-  mmclient_profile_delete_info_t       profile_delete_params;
-  mmclient_prof_param_t                profile_params;
+  int                              rc = MM_FAILURE;
+  uint32_t                         reti = MM_FAILURE;
+  mmclient_data_call_param_info_t  data_profile_params;
+  uint32_t                         prof_num;
+  mmclient_profile_delete_info_t   profile_delete_params;
+  mmclient_prof_param_t            profile_params;
+  DBusMessageIter                  iter_struct;
 
   memset(&data_profile_params , 0, sizeof(data_profile_params));
   memset(&profile_delete_params , 0, sizeof(profile_delete_params));
@@ -1789,9 +1759,6 @@ static int mmclient_process_sim_srvc_msgs
   unsigned char buffer_read_transparent_content[sizeof(mmclient_sim_transparent_content_t)];
   unsigned char buffer_file_attributes[sizeof(mmclient_sim_file_attributes_t)];
 
-  DBusMessageIter iter_struct;
-  DBusMessageIter sub_iter_struct;
-
   if (MSG_ID_INVALID == msg_id || !args || !data)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!", __func__);
@@ -1800,7 +1767,6 @@ static int mmclient_process_sim_srvc_msgs
 
   switch (msg_id)
   {
-
     case MSG_ID_SIM_GET_SRVC_HNDL_REQ:
       {
         if (TYPE_ENCODE == enc_type)
@@ -2772,38 +2738,33 @@ static int mmclient_process_nw_reg_srvc_msgs
   void                  *data
 )
 {
-  uint32_t i;
-  int rc = MM_FAILURE;
-  char *nad_hndl = NULL;
-  char *nw_reg_hndl = NULL;
+  int                        rc = MM_FAILURE;
+  char                       *nad_hndl = NULL;
+  char                       *nw_reg_hndl = NULL;
+  /* Todo: use a common buffer */
+  unsigned char              buffer_reg_ind[sizeof(mmclient_nw_reg_register_ind_t)];
+  unsigned char              buffer_attach[sizeof(mmclient_attach_info_params_t)];
+  unsigned char              buffer_reg_nw[sizeof(mmclient_nw_reg_register_params_t)];
+  unsigned char              buffer_radio_settings[sizeof(mmclient_nw_reg_radio_settings_params_t)];
+  unsigned char              buffer_nw_reg_cb_ind[sizeof(nw_reg_cb_properties_params_t)];
+  unsigned char              buffer_nw_reg_scan_cb_ind[sizeof(nw_reg_cb_scan_operators_params_t)];
+  unsigned char              buffer_props[sizeof(mmclient_nw_reg_properties_t)];
+  unsigned char              buffer_network_time[sizeof(mmclient_nw_reg_time_t)];
   mmclient_nw_reg_register_ind_t          register_ind_params;
   mmclient_nw_reg_register_params_t       nw_reg_register_params;
   mmclient_nw_reg_properties_t            nw_reg_props;
-  mmclient_nw_reg_radio_settings_t        nw_reg_radio_settings;
   mmclient_nw_reg_radio_settings_params_t nw_reg_radio_settings_params;
   mmclient_attach_info_params_t           attach_params;
   mmclient_nw_reg_time_t                  network_time;
-  mmclient_status_t nw_reg_rel_status;
-  mmclient_status_t nw_reg_reg_ind_status;
-  mmclient_status_t nw_reg_register_status;
-  mmclient_status_t nw_reg_set_radio_settings_status;
-  mmclient_status_t nw_reg_scan_status;
-  mmclient_status_t attach_res;
-  mmclient_attach_t attach_info;
-  nw_reg_cb_properties_params_t     nw_reg_cb_props_params;
-  nw_reg_cb_scan_operators_params_t nw_reg_cb_scan_params;
-  /*Todo: use a common buffer */
-  unsigned char buffer_reg_ind[sizeof(mmclient_nw_reg_register_ind_t)];
-  unsigned char buffer_attach[sizeof(mmclient_attach_info_params_t)];
-  unsigned char buffer_reg_nw[sizeof(mmclient_nw_reg_register_params_t)];
-  unsigned char buffer_radio_settings[sizeof(mmclient_nw_reg_radio_settings_params_t)];
-  unsigned char buffer_nw_reg_cb_ind[sizeof(nw_reg_cb_properties_params_t)];
-  unsigned char buffer_nw_reg_scan_cb_ind[sizeof(nw_reg_cb_scan_operators_params_t)];
-  unsigned char buffer_props[sizeof(mmclient_nw_reg_properties_t)];
-  unsigned char buffer_scan[sizeof(mmclient_nw_reg_scanned_operators_t)];
-  unsigned char buffer_network_time[sizeof(mmclient_nw_reg_time_t)];
-
-  DBusMessageIter iter_struct;
+  mmclient_status_t                       nw_reg_rel_status;
+  mmclient_status_t                       nw_reg_reg_ind_status;
+  mmclient_status_t                       nw_reg_register_status;
+  mmclient_status_t                       nw_reg_set_radio_settings_status;
+  mmclient_status_t                       nw_reg_scan_status;
+  mmclient_status_t                       attach_res;
+  mmclient_attach_t                       attach_info;
+  nw_reg_cb_properties_params_t           nw_reg_cb_props_params;
+  nw_reg_cb_scan_operators_params_t       nw_reg_cb_scan_params;
 
   if (MSG_ID_INVALID == msg_id || !args || !data)
   {
@@ -3751,9 +3712,8 @@ static int mmclient_process_bandwidth_srvc_msgs
   void                  *data
 )
 {
-  int rc = MM_FAILURE;
-  unsigned char  *nad_hndl = NULL;
-  uint16_t bw_resp = MM_FAILURE;
+  int                          rc = MM_FAILURE;
+  uint16_t                     bw_resp = MM_FAILURE;
   mmclient_bw_ind_container_t  bw_ind_cb_params;
   mmclient_bw_query_t          bw_query;
 
@@ -4432,10 +4392,11 @@ int mmclient_dbus_encode_msg
   DBusError             *err
 )
 {
-  int rc = MM_FAILURE;
-
+  int                rc = MM_FAILURE;
   mmclient_srvc_id_t srvc_id;
-  mmclient_msg_id_t msg_id;
+  mmclient_msg_id_t  msg_id;
+
+  VAR_UNUSED(msg);
 
   if (!msg_hdr || !args || !err)
   {
@@ -4552,10 +4513,12 @@ int mmclient_dbus_decode_msg
   DBusError             *err
 )
 {
-  int rc = MM_FAILURE;
+  int                   rc = MM_FAILURE;
   mmclient_srvc_id_t    srvc_id;
   mmclient_msg_id_t     msg_id;
   mmclient_client_id_t  client_id;
+
+  VAR_UNUSED(err);
 
   srvc_id = msg_hdr->srvc_id;
   msg_id = msg_hdr->msg_id;
@@ -4701,6 +4664,8 @@ int mmclient_dbus_send_msg
     goto bail;
   }
 
+  /* Not expecting a reply */
+  dbus_message_set_no_reply(msg, TRUE);
   if (!dbus_connection_send(conn, msg, NULL))
   {
     MMCLIENT_LOG_ERR("%s(): failed to send reply message!\n", __func__);
@@ -4864,8 +4829,6 @@ int mmclient_dbus_send_signal
     goto bail;
   }
 
-  /* Not expecting a reply */
-  dbus_message_set_no_reply(msg, TRUE);
   if (!dbus_connection_send(conn, msg, NULL))
   {
     MMCLIENT_LOG_ERR("%s(): failed to send reply message!\n", __func__);

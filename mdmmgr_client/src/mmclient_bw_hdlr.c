@@ -229,8 +229,7 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
   mmclient_bw_ind_container_t *cb_params
 )
 {
-  int result = MMCLIENT_FAILURE;
-  char *nad_hndl = NULL;
+  int                       result = MMCLIENT_FAILURE;
   struct mmclient_bw_info_t *bw_list_entry = NULL;
 
   if(!cb_params)
@@ -287,15 +286,16 @@ mmclient_status_t mmclient_bandwidth_register_ind
   mmclient_bw_cb_info_t   *bw_cb
 )
 {
-  int i,ret = MMCLIENT_FAILURE;
-  int reti = MM_FAILURE;
-  int rc = MM_FAILURE;
+  int                   ret = MMCLIENT_FAILURE;
+  int                   reti = MM_FAILURE;
+  int                   rc = MM_FAILURE;
+  int                   bytes = 0;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  int bytes = 0;
-  mmclient_bw_query_t          bw_query;
+  mmclient_bw_query_t   bw_query;
+
   memset(&bw_query, 0, sizeof(bw_query));
 
   if(!bw_cb)
@@ -382,12 +382,13 @@ mmclient_status_t mmclient_bandwidth_register_ind
 
   ret = MMCLIENT_SUCCESS;
 
-  bail:
-    if(msg_hdr)
-    {
-      free(msg_hdr);
-    }
-    return ret;
+bail:
+  if(msg_hdr)
+  {
+    free(msg_hdr);
+  }
+
+  return ret;
 }
 
 /*============================================================================
@@ -410,16 +411,16 @@ mmclient_status_t mmclient_bandwidth_query
   mmclient_bw_ind_events_t evt
 )
 {
-  int i,ret = MMCLIENT_FAILURE;
-  int reti = MM_FAILURE;
-  int rc = MM_FAILURE;
-  int bytes = 0;
+  int                         ret = MMCLIENT_FAILURE;
+  int                         rc = MM_FAILURE;
+  int                         bytes = 0;
   mmclient_dbus_state_t       *dbus_client_state = NULL;
   mmclient_msg_hdr_t          *msg_hdr = NULL;
   DBusMessage                 *message = NULL;
   DBusConnection              *conn = NULL;
   mmclient_bw_query_t          bw_query;
   mmclient_bw_ind_container_t  bw_resp;
+
   memset(&bw_query, 0, sizeof(bw_query));
 
   if(!nad_hndl)
@@ -484,17 +485,17 @@ mmclient_status_t mmclient_bandwidth_query
   }
 
   MMCLIENT_LOG_MED("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
-  *bw_info = (mmclient_bw_ind_info_t)bw_resp.ind_cb;
+  *bw_info = bw_resp.ind_cb;
 
   ret = MMCLIENT_SUCCESS;
 
-  bail:
-    if(msg_hdr)
-    {
-      free(msg_hdr);
-    }
-    return ret;
+bail:
+  if(msg_hdr)
+  {
+    free(msg_hdr);
+  }
 
+  return ret;
 }
 
 /*============================================================================

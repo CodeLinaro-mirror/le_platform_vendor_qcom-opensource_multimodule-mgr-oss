@@ -193,6 +193,8 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
                      mm_sim_client_info[i].sim_hndl,
                      i);
 
+    mmclient_free_msg_hdr(msg_hdr);
+
     return (mm_sim_client_info[i].st_hndl);
   }
 
@@ -300,6 +302,8 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
 
   MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
 
@@ -401,6 +405,8 @@ mmclient_status_t mmclient_sim_enter_pin
                                      msg_hdr,
                                      (void*) &enter_pin_params,
                                      (void*) &reti);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -511,6 +517,8 @@ mmclient_status_t mmclient_sim_change_pin
                                      (void*)&change_pin_params,
                                      (void*)&reti);
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
@@ -620,6 +628,7 @@ mmclient_status_t mmclient_sim_reset_pin
                                      (void*)&reset_pin_params,
                                      (void*)&reti);
 
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -738,6 +747,8 @@ mmclient_status_t mmclient_sim_set_pin_protection
                                      (void*)&pin_protection_params,
                                      (void*)&reti);
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
@@ -843,6 +854,8 @@ mmclient_status_t mmclient_sim_get_properties
                                        msg_hdr,
                                        (void*)(mm_sim_client_info[i].sim_hndl),
                                        (void*) sim_properties);
+
+    mmclient_free_msg_hdr(msg_hdr);
   }
 
   if(ret != MM_SUCCESS)
@@ -969,11 +982,13 @@ mmclient_status_t mmclient_sim_register_ind
 
       MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
+      mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -1081,6 +1096,8 @@ mmclient_status_t mmclient_sim_read_record
                                     msg_hdr,
                                     (void*) &read_record_params,
                                     (void*) sim_record_content);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -1199,6 +1216,8 @@ mmclient_status_t mmclient_sim_read_transparent
                                     (void*) &read_transparent_params,
                                     (void*) sim_transparent_content);
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
@@ -1307,6 +1326,8 @@ mmclient_status_t mmclient_sim_get_file_attributes
                                     msg_hdr,
                                     (void*) &get_file_attrib_params,
                                     (void*) sim_file_attributes);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {

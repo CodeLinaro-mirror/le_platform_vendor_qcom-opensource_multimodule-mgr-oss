@@ -1054,6 +1054,8 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
   MMCLIENT_DBUS_LOCK();
 
+  VAR_UNUSED(data);
+
   msg_type = dbus_message_get_type(message);
   signal_name = dbus_message_get_member(message);
   msg_interface = dbus_message_get_interface(message);
@@ -1267,6 +1269,8 @@ static dbus_bool_t mmclient_dbus_add_watch(DBusWatch *watch, void *data)
   uint8_t flags = 0;
   dbus_bool_t ret = FALSE;
 
+  VAR_UNUSED(data);
+
   if (!watch)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
@@ -1310,7 +1314,6 @@ static dbus_bool_t mmclient_dbus_add_watch(DBusWatch *watch, void *data)
   ret = TRUE;
 
 bail:
-  MMCLIENT_LOG_LOW("%s(): exit...\n", __func__);
   return ret;
 }
 
@@ -1328,7 +1331,7 @@ static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
   int i = 0;
   uint8_t flags = 0;
 
-  MMCLIENT_LOG_LOW("%s(): entry...\n", __func__);
+  VAR_UNUSED(data);
 
   if (!watch)
   {
@@ -1364,7 +1367,6 @@ static void mmclient_dbus_remove_watch(DBusWatch *watch, void *data)
   }
 
 bail:
-  MMCLIENT_LOG_LOW("%s(): exit...\n", __func__);
   return;
 }
 
@@ -1378,6 +1380,8 @@ bail:
 /*==========================================================================*/
 static void mmclient_dbus_toggle_watch(DBusWatch *watch, void *data)
 {
+  VAR_UNUSED(data);
+
   if (!watch)
   {
     MMCLIENT_LOG_ERR("%s(): invalid param!\n", __func__);
@@ -1491,7 +1495,7 @@ static dbus_bool_t mmclient_dbus_add_timeout(DBusTimeout *timeout, void *data)
   dbus_bool_t ret = FALSE;
   struct clnt_timeout_list_t *t_node;
 
-  MMCLIENT_LOG_ERR("%s(): entry...\n", __func__);
+  VAR_UNUSED(data);
 
   if (!timeout)
   {
@@ -1532,7 +1536,6 @@ static dbus_bool_t mmclient_dbus_add_timeout(DBusTimeout *timeout, void *data)
   ret = TRUE;
 
 bail:
-   MMCLIENT_LOG_ERR("%s(): exit...\n", __func__);
   return ret;
 }
 
@@ -1549,6 +1552,8 @@ static void mmclient_dbus_remove_timeout(DBusTimeout *timeout, void* data)
 
   struct clnt_timeout_list_t *pre = NULL;
   struct clnt_timeout_list_t *curr = NULL;
+
+  VAR_UNUSED(data);
 
   curr = tlist;
   while (curr != NULL)

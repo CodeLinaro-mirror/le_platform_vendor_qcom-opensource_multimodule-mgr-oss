@@ -2,13 +2,11 @@ AM_CFLAGS = -Wall \
             -Wextra \
             -Werror \
             -Wno-variadic-macros \
-            -Wno-unused-function \
-            -Wno-unused-variable \
-            -Wno-unused-parameter \
             -Wno-comment \
             -Wno-switch \
             -D_POSIX_C_SOURCE \
-            -std=c99
+            -std=c99 \
+            -pedantic
 
 AM_CFLAGS += -g                                 # Enable debugging
 AM_CFLAGS += -I./../inc                         # Include files

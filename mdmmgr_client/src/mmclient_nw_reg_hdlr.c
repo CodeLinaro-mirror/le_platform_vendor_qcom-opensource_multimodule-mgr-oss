@@ -186,7 +186,8 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
                      mm_nw_reg_client_info[i].st_hndl,
                      mm_nw_reg_client_info[i].nw_reg_hndl,
                      i);
- 
+
+    mmclient_free_msg_hdr(msg_hdr);
     return mm_nw_reg_client_info[i].st_hndl;
   }
  
@@ -291,6 +292,8 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
  
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret == MM_SUCCESS)
     return MMCLIENT_SUCCESS;
 
@@ -410,11 +413,13 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
 
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
+      mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -507,6 +512,8 @@ mmclient_status_t mmclient_nw_reg_get_properties
                                     (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
                                     (void*) nw_reg_properties);
  
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
@@ -553,7 +560,7 @@ mmclient_status_t mmclient_nw_reg_register_network
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-		mmclient_nw_reg_register_params_t register_nw_params;
+  mmclient_nw_reg_register_params_t register_nw_params;
 
   if(!nw_reg_hndl || !register_network_info)
   {
@@ -602,18 +609,20 @@ mmclient_status_t mmclient_nw_reg_register_network
   msg_hdr->msg_id = MSG_ID_NW_REG_REGISTER_NETWORK_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-		strncpy(register_nw_params.nw_reg_hndl,
+  strncpy(register_nw_params.nw_reg_hndl,
           mm_nw_reg_client_info[i].nw_reg_hndl,
           MMCLIENT_MAX_NW_REG_HNDL_LEN);
-		memcpy(&(register_nw_params.register_info),
-									register_network_info,
-									sizeof(mmclient_nw_reg_register_network_info_t));
+  memcpy(&(register_nw_params.register_info),
+         register_network_info,
+         sizeof(mmclient_nw_reg_register_network_info_t));
 
   ret = mmclient_dbus_send_msg_sync(conn,
                                     message,
                                     msg_hdr,
                                     (void*) &register_nw_params,
                                     (void*) &reti);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret == MM_SUCCESS)
   {
@@ -717,6 +726,8 @@ mmclient_status_t mmclient_nw_reg_get_operator
                                     msg_hdr,
                                     (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
                                     (void*) curr_operator);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -833,11 +844,13 @@ mmclient_status_t mmclient_nw_reg_scan_operators
 
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
+      mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
   }
 
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
   return MMCLIENT_FAILURE;
 }
 
@@ -928,6 +941,8 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
                                     msg_hdr,
                                     (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
                                     (void*) radio_settings);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -1037,6 +1052,8 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
                                     (void*) &radio_settings_params,
                                     (void*) &reti);
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret == MM_SUCCESS)
   {
     MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
@@ -1139,6 +1156,8 @@ mmclient_status_t mmclient_nw_reg_get_network_time
                                     msg_hdr,
                                     (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
                                     (void*) network_time);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MM_SUCCESS)
   {
@@ -1256,7 +1275,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
 
   if (!nw_reg_hndl || !scanned_operators)
   {
-				MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
     goto bail;
   }
 
@@ -1321,7 +1340,7 @@ mmclient_status_t mmclient_attach_get_status
   mmclient_attach_t    *attach_info
 )
 {
-  int i, ret = MM_FAILURE;
+  int                   ret = MM_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -1367,6 +1386,8 @@ mmclient_status_t mmclient_attach_get_status
                                     (void*) nad_hndl,
                                     (void*) attach_info);
 
+  mmclient_free_msg_hdr(msg_hdr);
+
   if(ret != MM_SUCCESS)
   {
     MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
@@ -1407,13 +1428,13 @@ mmclient_status_t mmclient_attach_set_attach
   mmclient_attach_t    attach_info
 )
 {
-  int i, ret = MM_FAILURE;
-  int reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                           ret = MM_FAILURE;
+  int                           reti = MM_FAILURE;
   mmclient_attach_info_params_t attach_info_params;
+  mmclient_dbus_state_t         *dbus_client_state = NULL;
+  mmclient_msg_hdr_t            *msg_hdr = NULL;
+  DBusMessage                   *message = NULL;
+  DBusConnection                *conn = NULL;
 
   if(!nad_hndl)
   {
@@ -1459,6 +1480,8 @@ mmclient_status_t mmclient_attach_set_attach
                                     msg_hdr,
                                     (void*) &attach_info_params,
                                     (void*) &reti);
+
+  mmclient_free_msg_hdr(msg_hdr);
 
   if(ret == MM_SUCCESS)
   {

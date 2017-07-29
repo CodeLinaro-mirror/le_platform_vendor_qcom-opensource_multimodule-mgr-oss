@@ -42,8 +42,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mmclient_util.h"
 #include "mmclient_dbus.h"
 
-#define VAR_UNUSED(X) (void)(X)
-
 /* External cleanup functions*/
 extern int mmclient_data_cleanup_state(void);
 extern int mmclient_nw_reg_cleanup_state(void);
