@@ -1091,11 +1091,52 @@ typedef uint32_t mmclient_nw_reg_radio_settings_umts_band_t;
 #define MMCLIENT_NW_REG_UMTS_BAND_1900  0x10
 #define MMCLIENT_NW_REG_UMTS_BAND_2100  0x20
 
+typedef uint64_t mmclient_nw_reg_radio_settings_lte_band_t;
+#define MMCLIENT_NW_REG_LTE_BAND_1  (0x000000000000001ull) /* Bit  0  -- E-UTRA Operating Band 1 */
+#define MMCLIENT_NW_REG_LTE_BAND_2  (0x000000000000002ull) /* Bit  1  -- E-UTRA Operating Band 2 */
+#define MMCLIENT_NW_REG_LTE_BAND_3  (0x000000000000004ull) /* Bit  2  -- E-UTRA Operating Band 3 */
+#define MMCLIENT_NW_REG_LTE_BAND_4  (0x000000000000008ull) /* Bit  3  -- E-UTRA Operating Band 4 */
+#define MMCLIENT_NW_REG_LTE_BAND_5  (0x000000000000010ull) /* Bit  4  -- E-UTRA Operating Band 5 */
+#define MMCLIENT_NW_REG_LTE_BAND_6  (0x000000000000020ull) /* Bit  5  -- E-UTRA Operating Band 6 */
+#define MMCLIENT_NW_REG_LTE_BAND_7  (0x000000000000040ull) /* Bit  6  -- E-UTRA Operating Band 7 */
+#define MMCLIENT_NW_REG_LTE_BAND_8  (0x000000000000080ull) /* Bit  7  -- E-UTRA Operating Band 8 */
+#define MMCLIENT_NW_REG_LTE_BAND_9  (0x000000000000100ull) /* Bit  8  -- E-UTRA Operating Band 9 */
+#define MMCLIENT_NW_REG_LTE_BAND_10 (0x000000000000200ull) /* Bit  9  -- E-UTRA Operating Band 10 */
+#define MMCLIENT_NW_REG_LTE_BAND_11 (0x000000000000400ull) /* Bit  10 -- E-UTRA Operating Band 11 */
+#define MMCLIENT_NW_REG_LTE_BAND_12 (0x000000000000800ull) /* Bit  11 -- E-UTRA Operating Band 12 */
+#define MMCLIENT_NW_REG_LTE_BAND_13 (0x000000000001000ull) /* Bit  12 -- E-UTRA Operating Band 13 */
+#define MMCLIENT_NW_REG_LTE_BAND_14 (0x000000000002000ull) /* Bit  13 -- E-UTRA Operating Band 14 */
+#define MMCLIENT_NW_REG_LTE_BAND_17 (0x000000000010000ull) /* Bit  16 -- E-UTRA Operating Band 17 */
+#define MMCLIENT_NW_REG_LTE_BAND_18 (0x000000000020000ull) /* Bit  17 -- E-UTRA Operating Band 18 */
+#define MMCLIENT_NW_REG_LTE_BAND_19 (0x000000000040000ull) /* Bit  18 -- E-UTRA Operating Band 19 */
+#define MMCLIENT_NW_REG_LTE_BAND_20 (0x000000000080000ull) /* Bit  19 -- E-UTRA Operating Band 20 */
+#define MMCLIENT_NW_REG_LTE_BAND_21 (0x000000000100000ull) /* Bit  20 -- E-UTRA Operating Band 21 */
+#define MMCLIENT_NW_REG_LTE_BAND_23 (0x000000000400000ull) /* Bit  22 -- E-UTRA Operating Band 23 */
+#define MMCLIENT_NW_REG_LTE_BAND_24 (0x000000000800000ull) /* Bit  23 -- E-UTRA Operating Band 24 */
+#define MMCLIENT_NW_REG_LTE_BAND_25 (0x000000001000000ull) /* Bit  24 -- E-UTRA Operating Band 25 */
+#define MMCLIENT_NW_REG_LTE_BAND_26 (0x000000002000000ull) /* Bit  25 -- E-UTRA Operating Band 26 */
+#define MMCLIENT_NW_REG_LTE_BAND_28 (0x000000008000000ull) /* Bit  27 -- E-UTRA Operating Band 28 */
+#define MMCLIENT_NW_REG_LTE_BAND_29 (0x000000010000000ull) /* Bit  28 -- E-UTRA Operating Band 29 */
+#define MMCLIENT_NW_REG_LTE_BAND_32 (0x000000020000000ull) /* Bit  29 -- E-UTRA Operating Band 32 */
+#define MMCLIENT_NW_REG_LTE_BAND_30 (0x000000080000000ull) /* Bit  31 -- E-UTRA Operating Band 30 */
+#define MMCLIENT_NW_REG_LTE_BAND_33 (0x000000100000000ull) /* Bit  32 -- E-UTRA Operating Band 33 */
+#define MMCLIENT_NW_REG_LTE_BAND_34 (0x000000200000000ull) /* Bit  33 -- E-UTRA Operating Band 34 */
+#define MMCLIENT_NW_REG_LTE_BAND_35 (0x000000400000000ull) /* Bit  34 -- E-UTRA Operating Band 35 */
+#define MMCLIENT_NW_REG_LTE_BAND_36 (0x000000800000000ull) /* Bit  35 -- E-UTRA Operating Band 36 */
+#define MMCLIENT_NW_REG_LTE_BAND_37 (0x000001000000000ull) /* Bit  36 -- E-UTRA Operating Band 37 */
+#define MMCLIENT_NW_REG_LTE_BAND_38 (0x000002000000000ull) /* Bit  37 -- E-UTRA Operating Band 38 */
+#define MMCLIENT_NW_REG_LTE_BAND_39 (0x000004000000000ull) /* Bit  38 -- E-UTRA Operating Band 39 */
+#define MMCLIENT_NW_REG_LTE_BAND_40 (0x000008000000000ull) /* Bit  39 -- E-UTRA Operating Band 40 */
+#define MMCLIENT_NW_REG_LTE_BAND_41 (0x000010000000000ull) /* Bit  40 -- E-UTRA Operating Band 41 */
+#define MMCLIENT_NW_REG_LTE_BAND_42 (0x000020000000000ull) /* Bit  41 -- E-UTRA Operating Band 42 */
+#define MMCLIENT_NW_REG_LTE_BAND_43 (0x000040000000000ull) /* Bit  42 -- E-UTRA Operating Band 43 */
+
 typedef uint32_t mmclient_nw_reg_radio_setting_validity_mask_t;
 
 #define MMCLIENT_RADIO_SETTING_TECH_PREF_MASK  0x1
 #define MMCLIENT_RADIO_SETTING_GSM_BAND_MASK   0x2
 #define MMCLIENT_RADIO_SETTING_UMTS_BAND_MASK  0x4
+#define MMCLIENT_RADIO_SETTING_LTE_BAND_MASK   0x8
 
 typedef struct
 {
@@ -1103,6 +1144,7 @@ typedef struct
   mmclient_nw_reg_radio_settings_tech_pref_t     tech_pref;
   mmclient_nw_reg_radio_settings_gsm_band_t      gsm_band;
   mmclient_nw_reg_radio_settings_umts_band_t     umts_band;
+  mmclient_nw_reg_radio_settings_lte_band_t      lte_band;
 } mmclient_nw_reg_radio_settings_t;
 
 typedef enum

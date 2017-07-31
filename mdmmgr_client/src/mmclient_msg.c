@@ -3242,10 +3242,11 @@ static int mmclient_process_nw_reg_srvc_msgs
           nw_reg_radio_settings_params = *((mmclient_nw_reg_radio_settings_params_t*) msg_payload);
 
           MMCLIENT_LOG_ERR("%s(): Decoded param struct: validity_mask:0x%x "
-                           "gsm_band=0x%x umts_band=0x%x tech_pref=%d\n", __func__,
+                           "gsm_band=0x%x umts_band=0x%x lte_band=0x%lx tech_pref=%d\n", __func__,
                            nw_reg_radio_settings_params.radio_settings.validity_mask,
                            nw_reg_radio_settings_params.radio_settings.gsm_band,
                            nw_reg_radio_settings_params.radio_settings.umts_band,
+                           nw_reg_radio_settings_params.radio_settings.lte_band,
                            nw_reg_radio_settings_params.radio_settings.tech_pref);
 
           /* Copy the content locally */
@@ -3286,11 +3287,12 @@ static int mmclient_process_nw_reg_srvc_msgs
           nw_reg_radio_settings_params = *((mmclient_nw_reg_radio_settings_params_t*) msg_payload);
 
           MMCLIENT_LOG_ERR("%s(): Decoded param struct: nw_reg_hndl=%s validity_mask:0x%x "
-                           "gsm_band=0x%x umts_band=0x%x tech_pref=%d\n", __func__,
+                           "gsm_band=0x%x umts_band=0x%x lte_band=0x%lx tech_pref=%d\n", __func__,
                            nw_reg_radio_settings_params.nw_reg_hndl,
                            nw_reg_radio_settings_params.radio_settings.validity_mask,
                            nw_reg_radio_settings_params.radio_settings.gsm_band,
                            nw_reg_radio_settings_params.radio_settings.umts_band,
+                           nw_reg_radio_settings_params.radio_settings.lte_band,
                            nw_reg_radio_settings_params.radio_settings.tech_pref);
 
           /* Copy the content locally */
