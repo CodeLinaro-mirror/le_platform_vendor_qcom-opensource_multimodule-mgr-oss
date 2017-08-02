@@ -71,6 +71,16 @@ pthread_mutex_t clnt_nw_reg_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking NW REG list mutex\n", __func__); \
   pthread_mutex_unlock(&clnt_nw_reg_list_mtx);
 
+pthread_mutex_t mmclient_nw_reg_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NW_REG_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking NW REG global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_nw_reg_global_mutex);
+
+#define MMCLIENT_NW_REG_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking NW REG global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_nw_reg_global_mutex);
+
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
   mmclient_hndl_t *nad_hndl
@@ -113,6 +123,10 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): Running mmclient_nw_reg_get_srvc_hndl\n", __func__);
+
   if(!nad_hndl)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
@@ -145,7 +159,7 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
     MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
     goto bail;
   }
- 
+
   /* Get message object */
   message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_SRVC_HNDL_REQ, NULL);
   if(!message)
@@ -153,7 +167,7 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
     MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
     goto bail;
   }
- 
+
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
   if (!msg_hdr)
@@ -183,6 +197,7 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
     if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
     {
       MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+      mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
       goto bail;
     }
@@ -200,6 +215,7 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
                      mm_nw_reg_client_info[i].nw_reg_hndl, i);
 
     mmclient_free_msg_hdr(msg_hdr);
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     return mm_nw_reg_client_info[i].st_hndl;
   }
   else
@@ -208,8 +224,9 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
   }
  
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return NULL;
-
 }
 
 /*===========================================================================
@@ -244,6 +261,8 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -310,6 +329,8 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   mm_nw_reg_client_info[i].st_hndl = NULL;
   mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
   mm_nw_reg_client_info[i].user_data = NULL;
+  mm_nw_reg_client_info[i].mmclient_scan_cb_func = NULL;
+  mm_nw_reg_client_info[i].scan_user_data = NULL;
   mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
@@ -318,6 +339,7 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
 
   if(ret == MMCLIENT_MSG_NO_ERR)
   {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
   else
@@ -326,6 +348,7 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -371,6 +394,8 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
   mmclient_msg_hdr_t             *msg_hdr = NULL;
   DBusMessage                    *message = NULL;
   DBusConnection                 *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -454,6 +479,7 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
   }
@@ -464,6 +490,7 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -502,6 +529,8 @@ mmclient_status_t mmclient_nw_reg_get_properties
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !nw_reg_properties)
   {
@@ -572,9 +601,11 @@ mmclient_status_t mmclient_nw_reg_get_properties
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -615,6 +646,8 @@ mmclient_status_t mmclient_nw_reg_register_network
   mmclient_msg_hdr_t                *msg_hdr = NULL;
   DBusMessage                       *message = NULL;
   DBusConnection                    *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !register_network_info)
   {
@@ -676,6 +709,7 @@ mmclient_status_t mmclient_nw_reg_register_network
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -694,6 +728,7 @@ mmclient_status_t mmclient_nw_reg_register_network
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Register Network succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -707,6 +742,7 @@ mmclient_status_t mmclient_nw_reg_register_network
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -745,6 +781,8 @@ mmclient_status_t mmclient_nw_reg_get_operator
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !curr_operator)
   {
@@ -815,9 +853,11 @@ mmclient_status_t mmclient_nw_reg_get_operator
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -858,6 +898,8 @@ mmclient_status_t mmclient_nw_reg_scan_operators
   mmclient_msg_hdr_t      *msg_hdr = NULL;
   DBusMessage             *message = NULL;
   DBusConnection          *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -932,6 +974,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
   }
@@ -942,6 +985,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -979,6 +1023,8 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !radio_settings)
   {
@@ -1049,9 +1095,11 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1060,7 +1108,7 @@ bail:
 ===========================================================================*/
 /*!
 @brief
-  Function to get radio settings
+  Function to set radio settings
 
 @return
   MMCLIENT_SUCCESS
@@ -1092,6 +1140,8 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   mmclient_msg_hdr_t                      *msg_hdr = NULL;
   DBusMessage                             *message = NULL;
   DBusConnection                          *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !radio_settings)
   {
@@ -1153,6 +1203,7 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -1172,6 +1223,7 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Set radio Settings succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -1185,6 +1237,7 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1223,6 +1276,8 @@ mmclient_status_t mmclient_nw_reg_get_network_time
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !network_time)
   {
@@ -1293,9 +1348,11 @@ mmclient_status_t mmclient_nw_reg_get_network_time
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1332,6 +1389,8 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
   MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_properties_hdlr...\n", __func__);
   MMCLIENT_LOG_LOW("%s(): status is %d\n", __func__, nw_reg_properties.status);
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
+
   if (nw_reg_hndl == NULL)
   {
     goto bail;
@@ -1352,19 +1411,20 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
 
   if(mm_nw_reg_client_info[i].mmclient_cb_func)
   {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     MMCLIENT_LOG_LOW("%s(): Calling client properties cb function\n", __func__);
     mm_nw_reg_client_info[i].mmclient_cb_func(&nw_reg_properties,
                                                mm_nw_reg_client_info[i].user_data);
+
+    return MMCLIENT_SUCCESS;
   }
   else
   {
     MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg properties ind!\n", __func__);
-    goto bail;
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1400,6 +1460,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
   int i = 0;
 
   MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_scan_operators_hdlr...\n", __func__);
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if (!nw_reg_hndl || !scanned_operators)
   {
@@ -1424,19 +1485,20 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
 
   if(mm_nw_reg_client_info[i].mmclient_scan_cb_func)
   {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     MMCLIENT_LOG_MED("%s(): Calling client scan cb function\n", __func__);
     mm_nw_reg_client_info[i].mmclient_scan_cb_func(scanned_operators,
                                                    mm_nw_reg_client_info[i].scan_user_data);
+
+    return MMCLIENT_SUCCESS;
   }
   else
   {
     MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg scan operators!\n", __func__);
-    goto bail;
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1473,6 +1535,8 @@ mmclient_status_t mmclient_attach_get_status
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nad_hndl)
   {
@@ -1530,9 +1594,11 @@ mmclient_status_t mmclient_attach_get_status
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1572,6 +1638,8 @@ mmclient_status_t mmclient_attach_set_attach
   mmclient_msg_hdr_t            *msg_hdr = NULL;
   DBusMessage                   *message = NULL;
   DBusConnection                *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nad_hndl)
   {
@@ -1620,6 +1688,7 @@ mmclient_status_t mmclient_attach_set_attach
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(); truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
   attach_info_params.attach_info = attach_info;
@@ -1636,6 +1705,7 @@ mmclient_status_t mmclient_attach_set_attach
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_LOW("%s(): Attach/Detach succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -1649,15 +1719,16 @@ mmclient_status_t mmclient_attach_set_attach
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
-  FUNCTION  mmclient_nw_reg_cleanup_state
+  FUNCTION  mmclient_nw_reg_cleanup_state_for_nad_inst
 ===========================================================================*/
 /*!
 @brief
-  Function to cleanup resources
+  Function to cleanup resources tied to the given NAD instance
 
 @return
   MMCLIENT_SUCCESS
@@ -1668,6 +1739,7 @@ void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 {
   int i = 0;
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up NW REG state for NAD inst [%d]\n",
@@ -1689,6 +1761,7 @@ void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1707,6 +1780,7 @@ int mmclient_nw_reg_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up NW REG state...", __func__);
@@ -1723,6 +1797,7 @@ int mmclient_nw_reg_cleanup_state(void)
   }
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
 
   return MM_SUCCESS;
 }

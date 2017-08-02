@@ -96,6 +96,16 @@ pthread_mutex_t clnt_ds_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking DS list mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_ds_list_mtx);
 
+pthread_mutex_t mmclient_ds_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_DS_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking DS global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_ds_global_mutex);
+
+#define MMCLIENT_DS_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking DS global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_ds_global_mutex);
+
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
   mmclient_hndl_t *nad_hndl
@@ -187,6 +197,8 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
     if(!mm_ds_client_info[i].valid)
@@ -197,6 +209,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
   {
     /*Error. No more DSI handles*/
     MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return NULL;
   }
   else
@@ -254,6 +267,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
                        __func__, mm_ds_client_info[i].st_hndl, mm_ds_client_info[i].data_hndl, i);
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_DS_GLOBAL_UNLOCK();
       return (mm_ds_client_info[i].st_hndl);
     }
     else
@@ -264,6 +278,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return NULL;
 }
 
@@ -300,10 +315,13 @@ mmclient_status_t mmclient_data_release_srvc_hndl
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(dh, &i))
   {
     /* Error. No matching DSI handles to release */
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -354,6 +372,7 @@ mmclient_status_t mmclient_data_release_srvc_hndl
       MMCLIENT_DS_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_DS_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -365,6 +384,7 @@ mmclient_status_t mmclient_data_release_srvc_hndl
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -408,12 +428,15 @@ mmclient_status_t mmclient_data_start_call
   DBusConnection                  *conn = NULL;
   mmclient_data_call_param_info_t data_call_param;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   memset(&data_call_param, 0, sizeof(data_call_param));
 
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(dh, &i))
   {
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -481,6 +504,7 @@ mmclient_status_t mmclient_data_start_call
     {
       MMCLIENT_LOG_LOW("%s(): Start Data call succeeded!\n", __func__);
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_DS_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -494,9 +518,9 @@ mmclient_status_t mmclient_data_start_call
   }
 
 bail:
-   mmclient_free_msg_hdr(msg_hdr);
+  mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
-
 }
 
 /*===========================================================================
@@ -533,10 +557,13 @@ mmclient_status_t mmclient_data_stop_call
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(dh, &i))
   {
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -579,6 +606,7 @@ mmclient_status_t mmclient_data_stop_call
     {
       MMCLIENT_LOG_LOW("%s(): Stop Data call succeeded!\n", __func__);
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_DS_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -593,6 +621,7 @@ mmclient_status_t mmclient_data_stop_call
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -632,9 +661,12 @@ mmclient_status_t mmclient_data_get_call_end_reason
   DBusConnection              *conn = NULL;
   mmclient_call_end_reason_t  ce_reason;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   if (!ce)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
 
@@ -642,6 +674,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
   {
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -685,6 +718,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
     memcpy(ce, &ce_reason, sizeof(mmclient_call_end_reason_t));
 
     mmclient_free_msg_hdr(msg_hdr);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
   else
@@ -694,6 +728,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -738,10 +773,13 @@ mmclient_status_t mmclient_data_get_call_info
   DBusMessage                    *message = NULL;
   DBusConnection                 *conn = NULL;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(dh, &i))
   {
     /* Error. No matching DSI handles */
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -921,10 +959,12 @@ mmclient_status_t mmclient_data_get_call_info
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -965,10 +1005,13 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
   DBusMessage                  *message = NULL;
   DBusConnection               *conn = NULL;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(data_hndl, &i))
   {
     /* Error. No matching DSI handles */
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -1012,10 +1055,12 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
   *bt = bearer_tech;
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 
 }
@@ -1052,6 +1097,8 @@ mmclient_status_t mmclient_data_evt_hdlr
 {
   int i = 0;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
+
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
      if(mm_ds_client_info[i].valid &&
@@ -1070,9 +1117,12 @@ mmclient_status_t mmclient_data_evt_hdlr
                      __func__, mm_ds_client_info[i].st_hndl, mm_ds_client_info[i].data_hndl, i);
     if(mm_ds_client_info[i].mmclient_cb_func)
     {
+      MMCLIENT_DS_GLOBAL_UNLOCK();
       mm_ds_client_info[i].mmclient_cb_func(mm_ds_client_info[i].st_hndl,
                                             mm_ds_client_info[i].user_data,
                                             evt);
+
+      return MMCLIENT_SUCCESS;
     }
     else
     {
@@ -1081,9 +1131,8 @@ mmclient_status_t mmclient_data_evt_hdlr
     }
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1125,6 +1174,8 @@ mmclient_status_t mmclient_profile_query
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   memset(&profile_param, 0, sizeof(profile_param));
 
@@ -1182,10 +1233,12 @@ mmclient_status_t mmclient_profile_query
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1226,6 +1279,8 @@ mmclient_status_t mmclient_profile_create
   mmclient_msg_hdr_t     *msg_hdr = NULL;
   DBusMessage            *message = NULL;
   DBusConnection         *conn = NULL;
+
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   memset(&profile_param, 0, sizeof(profile_param));
 
@@ -1286,10 +1341,12 @@ mmclient_status_t mmclient_profile_create
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1329,6 +1386,8 @@ mmclient_status_t mmclient_profile_delete
   mmclient_msg_hdr_t             *msg_hdr = NULL;
   DBusMessage                    *message = NULL;
   DBusConnection                 *conn = NULL;
+
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   /* Send message via DBUS */
   MMCLIENT_DBUS_GET_CONNECTION_OBJ(dbus_client_state, conn);
@@ -1383,10 +1442,12 @@ mmclient_status_t mmclient_profile_delete
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1434,6 +1495,8 @@ mmclient_status_t mmclient_profile_modify
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     return MMCLIENT_FAILURE;
   }
+
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   memset(&profile_param, 0, sizeof(profile_param));
 
@@ -1491,10 +1554,12 @@ mmclient_status_t mmclient_profile_modify
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 
 }
@@ -1541,6 +1606,8 @@ mmclient_status_t mmclient_profile_set_initial_attach
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     return MMCLIENT_FAILURE;
   }
+
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   memset(&profile_param, 0, sizeof(profile_param));
 
@@ -1598,10 +1665,12 @@ mmclient_status_t mmclient_profile_set_initial_attach
   }
 
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_DS_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1621,19 +1690,20 @@ void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 {
   int i = 0;
 
-  MMCLIENT_DS_LIST_MUTEX_LOCK();
+  MMCLIENT_DS_GLOBAL_LOCK();
 
   if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst)
   {
     /* NAD instance is invalid or list does not have any entries
        Nothing to be done */
-    MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+    MMCLIENT_DS_GLOBAL_UNLOCK();
     return;
   }
 
   MMCLIENT_LOG_MED("%s(): cleaning up data state for NAD inst [%d]\n",
                    __func__, nad_inst);
 
+  MMCLIENT_DS_LIST_MUTEX_LOCK();
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
     if (mm_ds_client_info[i].valid
@@ -1648,6 +1718,7 @@ void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+  MMCLIENT_DS_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1666,6 +1737,7 @@ int mmclient_data_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_DS_GLOBAL_LOCK();
   MMCLIENT_DS_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up data state...", __func__);
@@ -1680,6 +1752,7 @@ int mmclient_data_cleanup_state(void)
   }
 
   MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+  MMCLIENT_DS_GLOBAL_UNLOCK();
 
   return MM_SUCCESS;
 }

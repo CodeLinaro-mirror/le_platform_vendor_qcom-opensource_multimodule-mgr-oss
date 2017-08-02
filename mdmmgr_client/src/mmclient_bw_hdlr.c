@@ -79,7 +79,7 @@ struct mmclient_bw_info_t
 
 /* Save handle information locally */
 struct mmclient_bw_info_t *bw_hndl_list;
-static int list_size;
+static unsigned int list_size;
 
 pthread_mutex_t clnt_bw_list_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -90,6 +90,16 @@ pthread_mutex_t clnt_bw_list_mtx = PTHREAD_MUTEX_INITIALIZER;
 #define MMCLIENT_BW_LIST_MUTEX_UNLOCK()                           \
   MMCLIENT_LOG_LOW("%s(): unlocking BW list mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_bw_list_mtx);
+
+pthread_mutex_t mmclient_bw_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_BW_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking BW global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_bw_global_mutex);
+
+#define MMCLIENT_BW_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking BW global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_bw_global_mutex);
 
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
@@ -238,8 +248,9 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
   mmclient_bw_ind_container_t *cb_params
 )
 {
-  int                       result = MMCLIENT_FAILURE;
   struct mmclient_bw_info_t *bw_list_entry = NULL;
+
+  MMCLIENT_BW_GLOBAL_LOCK();
 
   if(!cb_params)
   {
@@ -267,12 +278,19 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
 
   /* Invoke callback registered with the associated NAD handle */
   if(bw_list_entry->cb)
+  {
+    MMCLIENT_BW_GLOBAL_UNLOCK();
     bw_list_entry->cb(cb_params->evt, &(cb_params->ind_cb), bw_list_entry->user_data);
+    return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): No cb function registered!\n", __func__);
+  }
 
-  result = MMCLIENT_SUCCESS;
-
-  bail:
-    return result;
+bail:
+  MMCLIENT_BW_GLOBAL_UNLOCK();
+  return MMCLIENT_FAILURE;
 }
 
 /*============================================================================
@@ -304,6 +322,8 @@ mmclient_status_t mmclient_bandwidth_register_ind
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
   mmclient_bw_query_t   bw_query;
+
+  MMCLIENT_BW_GLOBAL_LOCK();
 
   memset(&bw_query, 0, sizeof(bw_query));
 
@@ -396,6 +416,7 @@ bail:
     free(msg_hdr);
   }
 
+  MMCLIENT_BW_GLOBAL_UNLOCK();
   return ret;
 }
 
@@ -526,6 +547,7 @@ void mmclient_bandwidth_cleanup_state_for_nad_inst
   struct mmclient_bw_info_t *curr = NULL;
   struct mmclient_bw_info_t *prev = NULL;
 
+  MMCLIENT_BW_GLOBAL_LOCK();
   MMCLIENT_BW_LIST_MUTEX_LOCK();
 
   if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst || list_size == 0)
@@ -533,6 +555,7 @@ void mmclient_bandwidth_cleanup_state_for_nad_inst
     /* NAD instance is invalid or list does not have any entries
        Nothing to be done */
     MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+    MMCLIENT_BW_GLOBAL_UNLOCK();
     return;
   }
 
@@ -568,6 +591,7 @@ void mmclient_bandwidth_cleanup_state_for_nad_inst
   }
 
   MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+  MMCLIENT_BW_GLOBAL_UNLOCK();
 }
 
 /*============================================================================
@@ -587,6 +611,7 @@ void mmclient_bandwidth_cleanup_state(void)
   struct mmclient_bw_info_t *curr_node = NULL;
   struct mmclient_bw_info_t *next_node = NULL;
 
+  MMCLIENT_BW_GLOBAL_LOCK();
   MMCLIENT_BW_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up BW state...\n", __func__);
@@ -604,6 +629,7 @@ void mmclient_bandwidth_cleanup_state(void)
   list_size = 0;
 
   MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+  MMCLIENT_BW_GLOBAL_UNLOCK();
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

@@ -71,6 +71,16 @@ pthread_mutex_t clnt_sim_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking SIM list mutex\n", __func__); \
   pthread_mutex_unlock(&clnt_sim_list_mtx);
 
+pthread_mutex_t mmclient_sim_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_SIM_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking SIM global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_sim_global_mutex);
+
+#define MMCLIENT_SIM_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking SIM global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_sim_global_mutex);
+
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
   mmclient_hndl_t *nad_hndl
@@ -113,6 +123,10 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): Running mmclient_sim_get_srvc_hndl\n", __func__);
 
   if(!nad_hndl)
   {
@@ -181,6 +195,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
     if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
     {
       MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+      mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
       goto bail;
     }
@@ -200,7 +215,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
                      i);
 
     mmclient_free_msg_hdr(msg_hdr);
-
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return (mm_sim_client_info[i].st_hndl);
   }
   else
@@ -209,6 +224,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return NULL;
 }
 
@@ -245,6 +261,8 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl)
   {
@@ -323,6 +341,7 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
 
   if(ret == MMCLIENT_MSG_NO_ERR)
   {
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
   else
@@ -331,6 +350,7 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -371,6 +391,8 @@ mmclient_status_t mmclient_sim_enter_pin
   mmclient_msg_hdr_t              *msg_hdr = NULL;
   DBusMessage                     *message = NULL;
   DBusConnection                  *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !enter_pin_info)
   {
@@ -432,6 +454,7 @@ mmclient_status_t mmclient_sim_enter_pin
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -455,10 +478,12 @@ mmclient_status_t mmclient_sim_enter_pin
 
   if(reti == MM_SUCCESS)
   {
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -499,6 +524,8 @@ mmclient_status_t mmclient_sim_change_pin
   mmclient_msg_hdr_t               *msg_hdr = NULL;
   DBusMessage                      *message = NULL;
   DBusConnection                   *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !change_pin_info)
   {
@@ -560,6 +587,7 @@ mmclient_status_t mmclient_sim_change_pin
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -583,10 +611,12 @@ mmclient_status_t mmclient_sim_change_pin
 
   if(reti == MM_SUCCESS)
   {
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -627,6 +657,8 @@ mmclient_status_t mmclient_sim_reset_pin
   mmclient_msg_hdr_t              *msg_hdr = NULL;
   DBusMessage                     *message = NULL;
   DBusConnection                  *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !reset_pin_info)
   {
@@ -688,6 +720,7 @@ mmclient_status_t mmclient_sim_reset_pin
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -711,10 +744,12 @@ mmclient_status_t mmclient_sim_reset_pin
 
   if(reti == MM_SUCCESS)
   {
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -755,6 +790,8 @@ mmclient_status_t mmclient_sim_set_pin_protection
   mmclient_msg_hdr_t                   *msg_hdr = NULL;
   DBusMessage                          *message = NULL;
   DBusConnection                       *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !lock_pin_info)
   {
@@ -824,6 +861,7 @@ mmclient_status_t mmclient_sim_set_pin_protection
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -847,10 +885,12 @@ mmclient_status_t mmclient_sim_set_pin_protection
 
   if(reti == MM_SUCCESS)
   {
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
   }
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -889,6 +929,8 @@ mmclient_status_t mmclient_sim_get_properties
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
 
+  MMCLIENT_SIM_GLOBAL_LOCK();
+
   if(!sim_hndl || !sim_properties)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
@@ -905,6 +947,7 @@ mmclient_status_t mmclient_sim_get_properties
   if(i == MMCLIENT_MAX_SIM_CLIENT)
   {
     /*Error. No matching SIM handles to release*/
+    MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
   else
@@ -962,9 +1005,11 @@ mmclient_status_t mmclient_sim_get_properties
     goto bail;
   }
 
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1011,6 +1056,8 @@ mmclient_status_t mmclient_sim_register_ind
   DBusMessage                 *message = NULL;
   DBusConnection              *conn = NULL;
 
+  MMCLIENT_SIM_GLOBAL_LOCK();
+
   if(!sim_hndl)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
@@ -1026,6 +1073,7 @@ mmclient_status_t mmclient_sim_register_ind
   if(i == MMCLIENT_MAX_SIM_CLIENT)
   {
     /*Error. No matching SIM handles to release*/
+     MMCLIENT_SIM_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
 
@@ -1093,6 +1141,7 @@ mmclient_status_t mmclient_sim_register_ind
       MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_SIM_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -1107,6 +1156,7 @@ mmclient_status_t mmclient_sim_register_ind
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1153,6 +1203,8 @@ mmclient_status_t mmclient_sim_read_record
   mmclient_msg_hdr_t                *msg_hdr = NULL;
   DBusMessage                       *message = NULL;
   DBusConnection                    *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !file_info_ptr || !sim_record_content)
   {
@@ -1214,6 +1266,7 @@ mmclient_status_t mmclient_sim_read_record
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -1237,9 +1290,11 @@ mmclient_status_t mmclient_sim_read_record
     goto bail;
   }
 
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1287,6 +1342,8 @@ mmclient_status_t mmclient_sim_read_transparent
   mmclient_msg_hdr_t                     *msg_hdr = NULL;
   DBusMessage                            *message = NULL;
   DBusConnection                         *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !file_info_ptr || !sim_transparent_content)
   {
@@ -1348,6 +1405,7 @@ mmclient_status_t mmclient_sim_read_transparent
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -1371,9 +1429,11 @@ mmclient_status_t mmclient_sim_read_transparent
     goto bail;
   }
 
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1415,6 +1475,8 @@ mmclient_status_t mmclient_sim_get_file_attributes
   mmclient_msg_hdr_t                        *msg_hdr = NULL;
   DBusMessage                               *message = NULL;
   DBusConnection                            *conn = NULL;
+
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if(!sim_hndl || !file_info_ptr || !sim_file_attributes)
   {
@@ -1476,6 +1538,7 @@ mmclient_status_t mmclient_sim_get_file_attributes
   if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
     goto bail;
   }
 
@@ -1497,9 +1560,11 @@ mmclient_status_t mmclient_sim_get_file_attributes
     goto bail;
   }
 
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1532,6 +1597,7 @@ mmclient_status_t mmclient_sim_availability_hdlr
 )
 {
   int i = 0;
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if (sim_hndl == NULL)
   {
@@ -1554,20 +1620,21 @@ mmclient_status_t mmclient_sim_availability_hdlr
   {
     if(mm_sim_client_info[i].mmclient_cb_func)
     {
+      MMCLIENT_SIM_GLOBAL_UNLOCK();
       MMCLIENT_LOG_LOW("%s(): Calling client avail cb function\n", __func__);
       mm_sim_client_info[i].mmclient_cb_func(sim_availability,
                                               mm_sim_client_info[i].user_data);
+
+      return MMCLIENT_SUCCESS;
     }
     else
     {
       MMCLIENT_LOG_ERR("%s(): No cb function registered for availability ind!\n", __func__);
-      goto bail;
     }
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1604,6 +1671,7 @@ mmclient_status_t mmclient_sim_properties_hdlr
 
   MMCLIENT_LOG_LOW("%s(): In mmclient_sim_properties_hdlr...\n", __func__);
   MMCLIENT_LOG_LOW("%s(): imsi is %s\n", __func__, sim_properties.imsi);
+  MMCLIENT_SIM_GLOBAL_LOCK();
 
   if (sim_hndl == NULL)
   {
@@ -1626,25 +1694,26 @@ mmclient_status_t mmclient_sim_properties_hdlr
   {
     if(mm_sim_client_info[i].mmclient_ind_cb_fn)
     {
+      MMCLIENT_SIM_GLOBAL_UNLOCK();
       MMCLIENT_LOG_LOW("%s(): Calling client properties cb function\n", __func__);
       mm_sim_client_info[i].mmclient_ind_cb_fn(&sim_properties,
                                                 mm_sim_client_info[i].user_data);
+
+      return MMCLIENT_SUCCESS;
     }
     else
     {
       MMCLIENT_LOG_ERR("%s(): No cb function registered for properties ind!\n", __func__);
-      goto bail;
     }
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
-  FUNCTION  mmclient_nw_reg_cleanup_state
+  FUNCTION  mmclient_sim_cleanup_state_for_nad_inst
 ===========================================================================*/
 /*!
 @brief
@@ -1659,6 +1728,7 @@ void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 {
   int i = 0;
 
+  MMCLIENT_SIM_GLOBAL_LOCK();
   MMCLIENT_SIM_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up SIM state for NAD inst [%d]\n",
@@ -1679,6 +1749,7 @@ void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1697,6 +1768,7 @@ int mmclient_sim_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_SIM_GLOBAL_LOCK();
   MMCLIENT_SIM_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up SIM state...", __func__);
@@ -1712,7 +1784,7 @@ int mmclient_sim_cleanup_state(void)
   }
 
   MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
-
+  MMCLIENT_SIM_GLOBAL_UNLOCK();
   return MM_SUCCESS;
 }
 

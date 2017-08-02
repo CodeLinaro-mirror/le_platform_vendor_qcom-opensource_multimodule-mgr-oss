@@ -90,6 +90,16 @@ pthread_mutex_t clnt_nad_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking nad list mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_nad_list_mtx);
 
+pthread_mutex_t mmclient_nad_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NAD_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking nad global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_nad_global_mutex);
+
+#define MMCLIENT_NAD_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking nad global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_nad_global_mutex);
+
 /*=================================================================================
   FUNCTION: mmclient_alloc_nad_info
 =================================================================================*/
@@ -414,7 +424,7 @@ mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
   dbus_client_state->client_id = mmclient_get_client_id();
 
   rc = MMCLIENT_SUCCESS;
- 
+
 bail:
   if (MMCLIENT_SUCCESS != rc)
   {
@@ -460,6 +470,8 @@ mmclient_hndl_t mmclient_get_nad_handle
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusConnection        *conn = NULL;
   DBusMessage           *message = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!cb_info)
   {
@@ -520,8 +532,9 @@ mmclient_hndl_t mmclient_get_nad_handle
   reti = MM_SUCCESS;
 
 bail:
-
   mmclient_free_msg_hdr(msg_hdr);
+
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
 
   if (MM_SUCCESS == reti)
   {
@@ -565,6 +578,8 @@ mmclient_status_t mmclient_get_nad_status
   DBusConnection         *conn = NULL;
   DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl || !nad_status)
   {
@@ -627,6 +642,7 @@ mmclient_status_t mmclient_get_nad_status
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -667,6 +683,8 @@ mmclient_status_t mmclient_set_nad_status
   DBusMessage                  *message = NULL;
   mmclient_dbus_state_t        *dbus_client_state = NULL;
   mmclient_nad_status_params_t nad_status_params;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl)
   {
@@ -749,6 +767,7 @@ mmclient_status_t mmclient_set_nad_status
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -786,6 +805,8 @@ mmclient_status_t mmclient_get_nad_device_info
   DBusConnection         *conn = NULL;
   DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl || !device_info)
   {
@@ -855,6 +876,7 @@ mmclient_status_t mmclient_get_nad_device_info
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -890,6 +912,8 @@ mmclient_status_t mmclient_release_nad_handle
   DBusConnection         *conn = NULL;
   DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl)
   {
@@ -959,6 +983,7 @@ mmclient_status_t mmclient_release_nad_handle
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -988,8 +1013,9 @@ mmclient_status_t mmclient_process_nad_callback
   nad_cb_info_t *nad_ind
 )
 {
-  mmclient_status_t rc = MMCLIENT_FAILURE;
   struct nad_info_t *nad_info = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_ind)
   {
@@ -1007,13 +1033,19 @@ mmclient_status_t mmclient_process_nad_callback
   /* Call the registered callback function */
   if (nad_info->cb_info && nad_info->cb_info->cb)
   {
+    MMCLIENT_NAD_GLOBAL_UNLOCK();
     nad_info->cb_info->cb(&nad_ind->ind_info, nad_info->cb_info->userdata);
+
+    return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): Client registered callback is invalid!\n", __func__);
   }
 
-  rc = MMCLIENT_SUCCESS;
-
 bail:
-  return rc;
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
+  return MMCLIENT_FAILURE;
 }
 
 /*============================================================================
@@ -1033,6 +1065,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   struct nad_info_t *curr = NULL;
   struct nad_info_t *prev = NULL;
 
+  MMCLIENT_NAD_GLOBAL_LOCK();
   MMCLIENT_NAD_LIST_MUTEX_LOCK();
 
   if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst || list_size == 0)
@@ -1040,6 +1073,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
     /* NAD instance is invalid or list does not have any entries
        Nothing to be done */
     MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+    MMCLIENT_NAD_GLOBAL_UNLOCK();
     return;
   }
 
@@ -1074,6 +1108,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1094,7 +1129,7 @@ int mmclient_nad_cleanup_state(void)
   struct nad_info_t* curr_node = NULL;
   struct nad_info_t* next_node = NULL;
 
-  MMCLIENT_LOG_MED("%s(): cleaning up NAD state...", __func__);
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   curr_node = nad_info_list;
   while (curr_node != NULL)
@@ -1110,6 +1145,7 @@ int mmclient_nad_cleanup_state(void)
   nad_info_list = NULL;
   list_size = 0;
 
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return MM_SUCCESS;
 }
 

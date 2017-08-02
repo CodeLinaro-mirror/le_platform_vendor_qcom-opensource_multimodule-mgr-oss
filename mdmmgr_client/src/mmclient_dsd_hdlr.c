@@ -68,6 +68,16 @@ pthread_mutex_t clnt_dsd_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking DSD list mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_dsd_list_mtx);
 
+pthread_mutex_t mmclient_dsd_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_DSD_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking DSD global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_dsd_global_mutex);
+
+#define MMCLIENT_DSD_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking DSD global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_dsd_global_mutex);
+
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
   mmclient_hndl_t *nad_hndl
@@ -91,19 +101,22 @@ static int mmclient_alloc_dsd_hndl
   mmclient_data_sys_cb_info_t * cb_info
 )
 {
+  int rc = MM_FAILURE;
   struct mmclient_dsd_info_t *dsd_hndl_entry = NULL;
   int                        bytes = 0;
+
+  MMCLIENT_DSD_LIST_MUTEX_LOCK();
 
   if (!nad_hndl || !cb_info)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
-    return MM_FAILURE;
+    goto bail;
   }
 
   if (MMCLIENT_MAX_DSD_HANDLES <= list_size)
   {
     MMCLIENT_LOG_ERR("%s(): max handles reached!\n", __func__);
-    return MM_FAILURE;
+    goto bail;
   }
 
   dsd_hndl_entry = (struct mmclient_dsd_info_t *)
@@ -111,7 +124,7 @@ static int mmclient_alloc_dsd_hndl
   if (!dsd_hndl_entry)
   {
     MMCLIENT_LOG_ERR("%s(): failed to allocate memory for DSD handle!\n", __func__);
-    return MM_FAILURE;
+    goto bail;
   }
 
   bytes = snprintf(dsd_hndl_entry->nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", nad_hndl);
@@ -120,6 +133,7 @@ static int mmclient_alloc_dsd_hndl
     MMCLIENT_LOG_ERR("%s(): truncation occured!\n", __func__);
     free(dsd_hndl_entry);
     dsd_hndl_entry = NULL;
+    MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
     return MM_FAILURE;
   }
 
@@ -135,7 +149,11 @@ static int mmclient_alloc_dsd_hndl
   MMCLIENT_LOG_LOW("%s(): successfully added DSD handle for NAD [%s] to list\n",
                     __func__, nad_hndl);
 
-  return MM_SUCCESS;
+  rc = MM_SUCCESS;
+
+bail:
+  MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
+  return rc;
 }
 
 /*============================================================================
@@ -157,6 +175,8 @@ static int mmclient_release_dsd_hndl
 {
   struct mmclient_dsd_info_t *prev = NULL;
   struct mmclient_dsd_info_t *curr = dsd_hndl_list;
+
+  MMCLIENT_DSD_LIST_MUTEX_LOCK();
 
   while (curr != NULL)
   {
@@ -183,6 +203,7 @@ static int mmclient_release_dsd_hndl
     }
   }
 
+  MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
   return MM_SUCCESS;
 }
 
@@ -205,9 +226,12 @@ static struct mmclient_dsd_info_t* mmclient_lookup_dsd_hndl
 {
   struct mmclient_dsd_info_t *dsd_hndl_entry;
 
+  MMCLIENT_DSD_LIST_MUTEX_LOCK();
+
   if (!nad_hndl)
   {
     MMCLIENT_LOG_ERR("%s(): invalid NAD handle!\n", __func__);
+    MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
     return NULL;
   }
 
@@ -217,12 +241,14 @@ static struct mmclient_dsd_info_t* mmclient_lookup_dsd_hndl
   {
     if (!strcmp(dsd_hndl_entry->nad_hndl, nad_hndl))
     {
+      MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
       return dsd_hndl_entry;
     }
 
     dsd_hndl_entry = dsd_hndl_entry->next;
   }
 
+  MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
   return NULL;
 }
 
@@ -259,7 +285,7 @@ mmclient_status_t mmclient_dsd_ind_hdlr
   MMCLIENT_LOG_MED("%s(): callback invoked for NAD [%s]!\n",
                   __func__, cb_params->nad_hndl);
 
-  MMCLIENT_DSD_LIST_MUTEX_LOCK();
+  MMCLIENT_DSD_GLOBAL_LOCK();
 
   do
   {
@@ -274,14 +300,21 @@ mmclient_status_t mmclient_dsd_ind_hdlr
     /* Invoke callback registered with the associated NAD handle */
     if (dsd_list_entry->cb_info.cb_func)
     {
+      MMCLIENT_DSD_GLOBAL_UNLOCK();
+
       dsd_list_entry->cb_info.cb_func(
              &(cb_params->data_sys_info), dsd_list_entry->cb_info.user_data);
+
+      return MMCLIENT_SUCCESS;
+    }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): client registered callback is invalid\n", __func__);
     }
   } while (0);
 
-  MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
-
-  return MMCLIENT_SUCCESS;
+  MMCLIENT_DSD_GLOBAL_UNLOCK();
+  return MMCLIENT_FAILURE;
 }
 
 /*============================================================================
@@ -318,11 +351,14 @@ mmclient_status_t mmclient_register_data_sys_status_ind
   DBusConnection                *conn = NULL;
   struct mmclient_dsd_info_t    *dsd_hndl_entry = NULL;
 
+  MMCLIENT_DSD_GLOBAL_LOCK();
+
   memset(&dsd_query, 0, sizeof(dsd_query));
 
   if (!cb_info)
   {
     MMCLIENT_LOG_ERR("%s(): client did not pass cb_info for NAD!\n", __func__);
+    MMCLIENT_DSD_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
 
@@ -331,6 +367,7 @@ mmclient_status_t mmclient_register_data_sys_status_ind
              mmclient_get_nad_inst_for_nad_hndl(nad_hndl))
   {
     MMCLIENT_LOG_ERR("%s(): invalid nad handle\n", __func__);
+    MMCLIENT_DSD_GLOBAL_UNLOCK();
     return MMCLIENT_FAILURE;
   }
 
@@ -409,8 +446,6 @@ mmclient_status_t mmclient_register_data_sys_status_ind
                      __func__, (char *)nad_hndl);
   }
 
-  MMCLIENT_DSD_LIST_MUTEX_LOCK();
-
   if (reg_options && reg_options->deregister)
   {
    /* Remove dsd hndl if deregistering */
@@ -431,8 +466,6 @@ mmclient_status_t mmclient_register_data_sys_status_ind
     }
   }
 
-  MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
-
   if (rc != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): List allocation failed for NAD handle %s!\n",
@@ -448,6 +481,8 @@ bail:
   {
     mmclient_free_msg_hdr(msg_hdr);
   }
+
+  MMCLIENT_DSD_GLOBAL_UNLOCK();
 
   return ret;
 }
@@ -482,6 +517,8 @@ mmclient_status_t mmclient_query_data_sys_status
   DBusConnection                 *conn = NULL;
   mmclient_data_sys_req_param_t  dsd_query;
   mmclient_data_sys_info_param_t dsd_resp;
+
+  MMCLIENT_DSD_GLOBAL_LOCK();
 
   memset(&dsd_query, 0, sizeof(dsd_query));
   memset(&dsd_resp, 0, sizeof(dsd_resp));
@@ -569,6 +606,8 @@ bail:
     mmclient_free_msg_hdr(msg_hdr);
   }
 
+  MMCLIENT_DSD_GLOBAL_UNLOCK();
+
   return ret;
 }
 
@@ -599,6 +638,7 @@ void mmclient_dsd_cleanup_state_for_nad_inst
     return;
   }
 
+  MMCLIENT_DSD_GLOBAL_LOCK();
   MMCLIENT_DSD_LIST_MUTEX_LOCK();
 
   curr = dsd_hndl_list;
@@ -633,6 +673,7 @@ void mmclient_dsd_cleanup_state_for_nad_inst
   }
 
   MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
+  MMCLIENT_DSD_GLOBAL_UNLOCK();
 }
 
 /*============================================================================
@@ -652,9 +693,10 @@ void mmclient_dsd_cleanup_state(void)
   struct mmclient_dsd_info_t *curr_node = NULL;
   struct mmclient_dsd_info_t *next_node = NULL;
 
-  MMCLIENT_LOG_MED("%s(): cleaning up DSD state...\n", __func__);
-
+  MMCLIENT_DSD_GLOBAL_LOCK();
   MMCLIENT_DSD_LIST_MUTEX_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): cleaning up DSD state...\n", __func__);
 
   curr_node = dsd_hndl_list;
   while (curr_node != NULL)
@@ -669,6 +711,7 @@ void mmclient_dsd_cleanup_state(void)
   list_size = 0;
 
   MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
+  MMCLIENT_DSD_GLOBAL_UNLOCK();
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
