@@ -252,7 +252,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
     }
     else
     {
-      MMCLIENT_LOG_ERR("%s(): Get data service handle failed!\n", __func__);
+      MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     }
   }
 
@@ -347,13 +347,14 @@ mmclient_status_t mmclient_data_release_srvc_hndl
     }
     else
     {
-      MMCLIENT_LOG_ERR("%s(): failed to release data handle for %s!\n",
+      MMCLIENT_LOG_ERR("%s(): request failed for for %s!\n",
                        __func__, mm_ds_client_info[i].data_hndl);
     }
 
   }
 
-  if(ret == MM_SUCCESS){
+  if(ret == MM_SUCCESS)
+  {
     mmclient_free_msg_hdr(msg_hdr);
     return MMCLIENT_SUCCESS;
   }
@@ -457,13 +458,20 @@ mmclient_status_t mmclient_data_start_call
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
     if(reti == MM_SUCCESS)
     {
-      MMCLIENT_LOG_MED("%s(): Start Data call succeeded!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Start Data call succeeded!\n", __func__);
       mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): start data call request failed!\n", __func__);
   }
 
 bail:
@@ -545,13 +553,20 @@ mmclient_status_t mmclient_data_stop_call
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
     if(reti == MM_SUCCESS)
     {
-      MMCLIENT_LOG_MED("%s(): Stop Data call succeeded!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Stop Data call succeeded!\n", __func__);
       mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): stop data call request failed!\n", __func__);
   }
 
 bail:
@@ -641,13 +656,15 @@ mmclient_status_t mmclient_data_get_call_end_reason
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
-
     /* Fill in the data into the pointer passed by the client  */
     memcpy(ce, &ce_reason, sizeof(mmclient_call_end_reason_t));
 
     mmclient_free_msg_hdr(msg_hdr);
     return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -730,7 +747,7 @@ mmclient_status_t mmclient_data_get_call_info
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -949,7 +966,7 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
 
     if(ret != MM_SUCCESS)
     {
-      MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+      MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
       goto bail;
     }
   }
@@ -1104,8 +1121,7 @@ mmclient_status_t mmclient_profile_query
 
   profile_param.prof_param = *((mmclient_profile_params_t *)profile_params);
 
-  MMCLIENT_LOG_ERR("%s(): Profile Query for nad handle [%s]!\n",
-                   __func__, profile_param.nad_hndl);
+  MMCLIENT_LOG_MED("%s(): Profile Query for nad handle [%s]!\n", __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
@@ -1113,12 +1129,11 @@ mmclient_status_t mmclient_profile_query
                                      (void*) &profile_param,
                                      (void*) prof_num);
 
-  MMCLIENT_LOG_MED("%s(): Profile number returned for query [%u]!\n",
-                   __func__, *prof_num);
+  MMCLIENT_LOG_LOW("%s(): Profile number returned for query [%u]!\n", __func__, *prof_num);
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
   else if(*prof_num == MMCLIENT_INVALID_PROFILE)
@@ -1207,7 +1222,7 @@ mmclient_status_t mmclient_profile_create
 
   profile_param.prof_param = *((mmclient_profile_params_t *)profile_params);
 
-  MMCLIENT_LOG_ERR("%s(): Profile Creation for nad handle [%s]!\n",
+  MMCLIENT_LOG_MED("%s(): Profile Creation for nad handle [%s]!\n",
                    __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
@@ -1216,17 +1231,16 @@ mmclient_status_t mmclient_profile_create
                                      (void*) &profile_param,
                                      (void*) prof_num);
 
-  MMCLIENT_LOG_MED("%s(): Profile number returned for creation [%u]!\n",
-                   __func__, *prof_num);
+  MMCLIENT_LOG_LOW("%s(): Profile number returned for creation [%u]!\n", __func__, *prof_num);
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
   else if(*prof_num == MMCLIENT_INVALID_PROFILE)
   {
-    MMCLIENT_LOG_ERR("%s(): Invalid profile returned. cREATION failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): Invalid profile returned. creation failed!\n", __func__);
     goto bail;
   }
 
@@ -1309,7 +1323,7 @@ mmclient_status_t mmclient_profile_delete
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
@@ -1406,7 +1420,7 @@ mmclient_status_t mmclient_profile_modify
   profile_param.prof_param = *((mmclient_profile_params_t *)new_profile_params);
   profile_param.prof_num   = prof_num;
 
-  MMCLIENT_LOG_ERR("%s(): Profile Modification for nad handle [%s]!\n",
+  MMCLIENT_LOG_MED("%s(): Profile Modification for nad handle [%s]!\n",
                    __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
@@ -1417,7 +1431,7 @@ mmclient_status_t mmclient_profile_modify
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
@@ -1512,7 +1526,7 @@ mmclient_status_t mmclient_profile_set_initial_attach
 
   profile_param.prof_num   = prof_num;
 
-  MMCLIENT_LOG_ERR("%s(): Setting Initial attach for nad handle [%s]!\n",
+  MMCLIENT_LOG_MED("%s(): Setting Initial attach for nad handle [%s]!\n",
                    __func__, profile_param.nad_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
@@ -1523,7 +1537,7 @@ mmclient_status_t mmclient_profile_set_initial_attach
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
@@ -1566,7 +1580,7 @@ void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
     return;
   }
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up data state for NAD inst [%d]\n",
+  MMCLIENT_LOG_MED("%s(): cleaning up data state for NAD inst [%d]\n",
                    __func__, nad_inst);
 
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
@@ -1603,7 +1617,7 @@ int mmclient_data_cleanup_state(void)
 
   MMCLIENT_DS_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up data state...", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up data state...", __func__);
 
   for (i = 0; i < MMCLIENT_MAX_DATA_CLIENT; i++)
   {
@@ -1620,4 +1634,3 @@ int mmclient_data_cleanup_state(void)
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
-

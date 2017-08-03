@@ -45,9 +45,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                          GLOBAL DECLARATIONS
 ============================================================================*/
-#define MM_SUCCESS 1
-#define MM_FAILURE 0
-
 #define MMCLIENT_INVALID_NAD_HNDL    "nad_invalid"
 #define MMCLIENT_MAX_SRVC_HNDL_LEN   25
 #define MMCLIENT_MAX_DATA_HNDL_LEN   25

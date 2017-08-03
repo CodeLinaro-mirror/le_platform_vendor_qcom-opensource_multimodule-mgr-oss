@@ -203,9 +203,9 @@ static struct mmclient_bw_info_t* mmclient_lookup_bw_hndl
     MMCLIENT_LOG_ERR("%s(): unable to lookup NAD handle [%s]!\n", __func__, nad_hndl);
   }
 
-  bail:
-    MMCLIENT_BW_LIST_MUTEX_UNLOCK();
-    return bw_hndl_entry;
+bail:
+  MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+  return bw_hndl_entry;
 }
 
 /*============================================================================
@@ -245,7 +245,7 @@ mmclient_status_t mmclient_bandwidth_ind_hdlr
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): callback invoked for NAD [%s] evt [%d]!\n",
+  MMCLIENT_LOG_LOW("%s(): callback invoked for NAD [%s] evt [%d]!\n",
                    __func__, (char *)cb_params->nad_hndl, cb_params->evt);
 
   bw_list_entry = mmclient_lookup_bw_hndl((char *) cb_params->nad_hndl);
@@ -356,13 +356,13 @@ mmclient_status_t mmclient_bandwidth_register_ind
 
   if(rc != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
     goto bail;
   }
 
   if(reti != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): BW ind registration failed for Nad handle %s!\n",
+    MMCLIENT_LOG_ERR("%s(): BW ind registration failed for Nad handle %s!\n",
                      __func__, (char *)nad_hndl);
     goto bail;
   }
@@ -375,7 +375,7 @@ mmclient_status_t mmclient_bandwidth_register_ind
   rc = mmclient_alloc_bw_hndl((char *)nad_hndl, bw_cb->cb, bw_cb->user_data);
   if(rc != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): List allocation failed for NAD handle %s!\n",
+    MMCLIENT_LOG_ERR("%s(): List allocation failed for NAD handle %s!\n",
                      __func__, (char *)nad_hndl);
     goto bail;
   }
@@ -480,11 +480,11 @@ mmclient_status_t mmclient_bandwidth_query
 
   if(rc != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
+  MMCLIENT_LOG_LOW("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
   *bw_info = bw_resp.ind_cb;
 
   ret = MMCLIENT_SUCCESS;
@@ -581,7 +581,7 @@ void mmclient_bandwidth_cleanup_state(void)
 
   MMCLIENT_BW_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up BW state...\n", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up BW state...\n", __func__);
 
   curr_node = bw_hndl_list;
   while (curr_node != NULL)

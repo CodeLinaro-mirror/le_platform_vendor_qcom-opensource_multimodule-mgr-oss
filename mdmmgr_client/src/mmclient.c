@@ -73,64 +73,46 @@ static void mmclient_signal_hdlr(int signo)
   {
   case SIGINT:
   case SIGTERM:
-    /* Perform cleanup */
-    MMCLIENT_LOG_LOW("%s(): perform cleanup!\n", __func__);
-    mmclient_deinit();
+    {
+      /* Perform cleanup */
+      MMCLIENT_LOG_LOW("%s(): perform cleanup!\n", __func__);
+      mmclient_deinit();
 
-    /* Re-raise the signal and allow the default behavior of the
-       signal to kick-in */
-    memset(&act, 0, sizeof(act));
-    act.sa_handler = SIG_DFL;
-    (void) sigaction(signo, &act, NULL);
-    raise(signo);
+      /* Re-raise the signal and allow the default behavior of the
+         signal to kick-in */
+      memset(&act, 0, sizeof(act));
+      act.sa_handler = SIG_DFL;
+      (void) sigaction(signo, &act, NULL);
+      raise(signo);
+    }
+
+    break;
+
+  case SIGUSR1:
+    {
+      /* We start with default logging level as VERBOSE
+         Init: Default set to VERBOSE
+         Signal sent 1 time : Downgrade from VERBOSE to NONE
+         Signal sent 2 times: Upgrade from NONE to ERROR
+         Signal sent 3 times: Upgrade from ERROR to VERBOSE */
+      if (log_level == LOG_LEVEL_VERBOSE)
+      {
+        log_level = LOG_LEVEL_NONE;
+      }
+      else if (log_level == LOG_LEVEL_NONE)
+      {
+        log_level = LOG_LEVEL_ERROR;
+      }
+      else if (log_level == LOG_LEVEL_ERROR)
+      {
+        log_level = LOG_LEVEL_VERBOSE;
+      }
+    }
 
     break;
 
   default:
     break;
-  }
-}
-
-/*=================================================================================
-  FUNCTION: mmclient_init_logfile
-=================================================================================*/
-/*!
-@brief
-  Initialize logging
-*/
-/*===============================================================================*/
-static void mmclient_init_logfile(void)
-{
-  char proc_name[MAX_PROC_NAMELEN];
-  char logfile_name[MAX_LOGFILE_NAMELEN];
-  size_t bytes = 0;
-  pid_t proc_id;
-
-  log_to_file = TRUE;
-  memset(proc_name, 0, sizeof(proc_name));
-  memset(logfile_name, 0, sizeof(logfile_name));
-
-  proc_id = getpid();
-  mmclient_dbus_get_proc_name(proc_id, proc_name, MAX_PROC_NAMELEN);
-
-  bytes = snprintf(logfile_name, sizeof(logfile_name), "%s/%s_%s_%ld.txt",
-                   LOG_FILE_LOCATION, LOG_FILE_PREFIX, proc_name, (long) proc_id);
-  if (bytes >= MAX_LOGFILE_NAMELEN)
-  {
-    /* String was truncated */
-    logging_fd = stdout;
-  }
-  else
-  {
-    /* Open the logging file */
-    /* TODO: Make the log file as a circular buffer */
-    logging_fd = fopen(logfile_name, "w+");
-    if (!logging_fd)
-    {
-      logging_fd = stdout;
-      MMCLIENT_LOG_ERR("%s(): failed to open log file [%s]! Using stdout instead\n",
-                       __func__, strerror(errno));
-    }
   }
 }
 
@@ -150,7 +132,8 @@ mmclient_status_t mmclient_init(mmclient_sys_cb_info_t *sys_cb_info)
   mmclient_status_t rc = MMCLIENT_FAILURE;
   struct sigaction act;
 
-  mmclient_init_logfile();
+  /* Initialize logging module */
+  mmclient_util_log_init();
 
   if (!sys_cb_info)
   {
@@ -172,6 +155,7 @@ mmclient_status_t mmclient_init(mmclient_sys_cb_info_t *sys_cb_info)
 
   sigaction(SIGTERM, &act, NULL);
   sigaction(SIGINT, &act, NULL);
+  sigaction(SIGUSR1, &act, NULL);
 
   rc = MMCLIENT_SUCCESS;
 
@@ -241,16 +225,8 @@ void mmclient_deinit(void)
   mmclient_cleanup_state();
   (void) mmclient_dbus_deinit();
 
-  /* Close the logging file */
-  if (log_to_file == TRUE)
-  {
-    if (logging_fd)
-    {
-      fclose(logging_fd);
-    }
-
-    log_to_file = FALSE;
-  }
+  /* Un-initialize logging module */
+  mmclient_util_log_deinit();
 
   cleanup_complete = TRUE;
 }

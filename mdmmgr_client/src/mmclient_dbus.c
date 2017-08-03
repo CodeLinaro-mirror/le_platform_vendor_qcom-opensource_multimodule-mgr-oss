@@ -159,79 +159,6 @@ pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
   pthread_mutex_unlock(&clnt_dbus_mtx);
 
 /*============================================================================
-  FUNCTION: mmclient_dbus_get_proc_name
-============================================================================*/
-/*!
-@brief
-  Utility function to get the name of the process
-*/
-/*==========================================================================*/
-int mmclient_dbus_get_proc_name
-(
-  pid_t proc_id,
-  char  *name,
-  int   namelen
-)
-{
-  int      rc = MM_FAILURE;
-  int      fd = -1;
-  int      trunc = 0;
-  char     proc_entry[MAX_PROC_NAMELEN];
-  char     temp[MAX_PROC_NAMELEN];
-  ssize_t  num_read;
-  char     *p = NULL;
-
-  if (!name || namelen <= 0)
-  {
-    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
-    goto bail;
-  }
-
-  /* The name can be determined from the proc entry */
-  snprintf(proc_entry, sizeof(proc_entry), "/proc/%d/cmdline", proc_id);
-  if (trunc >= MAX_PROC_NAMELEN)
-  {
-    MMCLIENT_LOG_ERR("%s(): process name truncated!\n", __func__);
-    goto bail;
-  }
-
-  fd = open(proc_entry, O_RDONLY);
-  if (fd < 0)
-  {
-    MMCLIENT_LOG_ERR("%s(): failed to open proc file! Err: %s\n", __func__, strerror(errno));
-    goto bail;
-  }
-
-  num_read = read(fd, temp, sizeof(temp) - 1);
-  if (num_read <= 0)
-  {
-    MMCLIENT_LOG_ERR("%s(): failed to read from proc file! Err: %s\n", __func__, strerror(errno));
-    goto bail;
-  }
-
-  temp[num_read] = '\0';
-
-  p = strrchr(temp, '/');
-  if (NULL == p)
-  {
-    strncpy(name, temp, (size_t) namelen);
-  }
-  else
-  {
-    strncpy(name, p + 1, (size_t) namelen);
-  }
-
-  rc = MM_SUCCESS;
-
-bail:
-  if (fd >= 0)
-  {
-    close(fd);
-  }
-  return rc;
-}
-
-/*============================================================================
   FUNCTION: mmclient_dbus_register_signals
 ============================================================================*/
 /*!
@@ -565,7 +492,8 @@ static int mmclient_handle_nad_indications
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &nad_ind_info, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_NAD_STATUS_CHANGE_IND!\n", __func__);
         goto bail;
       }
     }
@@ -621,11 +549,12 @@ static int mmclient_handle_data_indications
   {
     case MSG_ID_DATA_CALL_INFO_IND:
     {
-      MMCLIENT_LOG_MED("%s(): Handling MSG_ID_DATA_CALL_INFO_IND.\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Handling MSG_ID_DATA_CALL_INFO_IND.\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &client_cb, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_DATA_CALL_INFO_IND!\n", __func__);
         goto bail;
       }
     }
@@ -681,20 +610,23 @@ static int mmclient_handle_sim_indications
   {
   case MSG_ID_SIM_AVAILABILITY_IND:
     {
-      MMCLIENT_LOG_MED("%s(): Handling sim availability callback indication!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Handling sim availability callback indication!\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &sim_availability_params, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_SIM_AVAILABILITY_IND!\n", __func__);
         goto bail;
       }
 
-      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d\n", __func__,
-                         sim_availability_params.sim_hndl,
-                         sim_availability_params.sim_availability);
+      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d\n",
+                       __func__,
+                       sim_availability_params.sim_hndl,
+                       sim_availability_params.sim_availability);
 
-      if (MMCLIENT_SUCCESS != mmclient_sim_availability_hdlr(sim_availability_params.sim_hndl,
-                                                             sim_availability_params.sim_availability))
+      if (MMCLIENT_SUCCESS
+            != mmclient_sim_availability_hdlr(sim_availability_params.sim_hndl,
+                                              sim_availability_params.sim_availability))
       {
         MMCLIENT_LOG_ERR("%s(): availability callback invocation failed!\n", __func__);
         goto bail;
@@ -704,7 +636,7 @@ static int mmclient_handle_sim_indications
 
   case MSG_ID_SIM_PROPERTIES_IND:
     {
-      MMCLIENT_LOG_ERR("%s(): Handling sim properties callback indication!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Handling sim properties callback indication!\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &sim_properties_params, err))
       {
@@ -712,13 +644,15 @@ static int mmclient_handle_sim_indications
         goto bail;
       }
 
-      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d imsi:%s\n", __func__,
-                         sim_properties_params.sim_hndl,
-                         sim_properties_params.sim_properties.availability,
-                         sim_properties_params.sim_properties.imsi);
+      MMCLIENT_LOG_LOW("%s(): Decoded params: sim_hndl=%s  sim_availability=%d imsi:%s\n",
+                       __func__,
+                       sim_properties_params.sim_hndl,
+                       sim_properties_params.sim_properties.availability,
+                       sim_properties_params.sim_properties.imsi);
 
-      if (MMCLIENT_SUCCESS != mmclient_sim_properties_hdlr(sim_properties_params.sim_hndl,
-                                                           sim_properties_params.sim_properties))
+      if (MMCLIENT_SUCCESS
+            != mmclient_sim_properties_hdlr(sim_properties_params.sim_hndl,
+                                            sim_properties_params.sim_properties))
       {
         MMCLIENT_LOG_ERR("%s(): properties callback invocation failed!\n", __func__);
         goto bail;
@@ -769,21 +703,24 @@ static int mmclient_handle_nw_reg_indications
   {
   case MSG_ID_NW_REG_PROPERTIES_IND:
     {
-      MMCLIENT_LOG_ERR("%s(): Handling nw reg properties callback indication!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Handling nw reg properties callback indication!\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &nw_reg_properties_params, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_NW_REG_PROPERTIES_IND!\n", __func__);
         goto bail;
       }
 
-      MMCLIENT_LOG_MED("%s(): Decoded params: nw_reg_hndl=%s status=%d mcc=%s\n", __func__,
-                         nw_reg_properties_params.nw_reg_hndl,
-                         nw_reg_properties_params.nw_reg_properties.status,
-                         nw_reg_properties_params.nw_reg_properties.mcc);
+      MMCLIENT_LOG_LOW("%s(): Decoded params: nw_reg_hndl=%s status=%d mcc=%s\n",
+                       __func__,
+                       nw_reg_properties_params.nw_reg_hndl,
+                       nw_reg_properties_params.nw_reg_properties.status,
+                       nw_reg_properties_params.nw_reg_properties.mcc);
 
-      if (MMCLIENT_SUCCESS != mmclient_nw_reg_properties_hdlr(nw_reg_properties_params.nw_reg_hndl,
-                                                              nw_reg_properties_params.nw_reg_properties))
+      if (MMCLIENT_SUCCESS
+            != mmclient_nw_reg_properties_hdlr(nw_reg_properties_params.nw_reg_hndl,
+                                               nw_reg_properties_params.nw_reg_properties))
       {
         MMCLIENT_LOG_ERR("%s(): properties callback invocation failed!\n", __func__);
         goto bail;
@@ -793,20 +730,23 @@ static int mmclient_handle_nw_reg_indications
 
   case MSG_ID_NW_REG_SCAN_OPERATORS_IND:
     {
-      MMCLIENT_LOG_ERR("%s(): Handling nw reg scan callback indication!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Handling nw reg scan callback indication!\n", __func__);
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &nw_reg_scan_params, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_NW_REG_SCAN_OPERATORS_IND!\n", __func__);
         goto bail;
       }
 
-      MMCLIENT_LOG_MED("%s(): Decoded params: nw_reg_hndl=%s num_operators=%d\n", __func__,
-                         nw_reg_scan_params.nw_reg_hndl,
-                         nw_reg_scan_params.nw_reg_scanned_operators.num_operators);
+      MMCLIENT_LOG_LOW("%s(): Decoded params: nw_reg_hndl=%s num_operators=%d\n",
+                       __func__,
+                       nw_reg_scan_params.nw_reg_hndl,
+                       nw_reg_scan_params.nw_reg_scanned_operators.num_operators);
 
-      if (MMCLIENT_SUCCESS != mmclient_nw_reg_scan_operators_hdlr(nw_reg_scan_params.nw_reg_hndl,
-                                                                  &(nw_reg_scan_params.nw_reg_scanned_operators)))
+      if (MMCLIENT_SUCCESS
+            != mmclient_nw_reg_scan_operators_hdlr(nw_reg_scan_params.nw_reg_hndl,
+                                                   &(nw_reg_scan_params.nw_reg_scanned_operators)))
       {
         MMCLIENT_LOG_ERR("%s(): scan callback invocation failed!\n", __func__);
         goto bail;
@@ -858,7 +798,8 @@ static int mmclient_handle_bw_reg_indications
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &client_cb, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_BANDWIDTH_THROUGHPUT_IND!\n", __func__);
         goto bail;
       }
     }
@@ -929,7 +870,7 @@ static int mmclient_handle_mdmmgr_indications
       }
       else if (MMCLIENT_SERVER_READY == sys_ind_info.data.server_status)
       {
-        MMCLIENT_LOG_ERR("%s(): server is READY!\n", __func__);
+        MMCLIENT_LOG_MED("%s(): server is READY!\n", __func__);
       }
     }
 
@@ -940,8 +881,8 @@ static int mmclient_handle_mdmmgr_indications
       if (MMCLIENT_SYS_IND_OOS == sys_ind_info.data.system_status.sys_ind)
       {
         /* Cleanup all internal state linked with the NAD going down */
-        MMCLIENT_LOG_HIGH("%s(): NAD [%d] is down!\n", __func__,
-                          sys_ind_info.data.system_status.nad_inst);
+        MMCLIENT_LOG_ERR("%s(): NAD [%d] is down!\n",
+                         __func__, sys_ind_info.data.system_status.nad_inst);
 
         mmclient_data_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
         mmclient_nw_reg_cleanup_state_for_nad_inst(sys_ind_info.data.system_status.nad_inst);
@@ -952,7 +893,7 @@ static int mmclient_handle_mdmmgr_indications
       }
       else if (MMCLIENT_SYS_IND_IS == sys_ind_info.data.system_status.sys_ind)
       {
-        MMCLIENT_LOG_HIGH("%s(): NAD [%d] is up!\n", __func__,
+        MMCLIENT_LOG_MED("%s(): NAD [%d] is up!\n", __func__,
                           sys_ind_info.data.system_status.nad_inst);
       }
     }
@@ -1000,7 +941,8 @@ static int mmclient_handle_dsd_indications
       if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
                                                  (void*) &client_cb, err))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_DATA_SYSTEM_IND!\n", __func__);
         return MM_FAILURE;
       }
       break;
@@ -1110,7 +1052,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
         }
         else if (strlen(prev_owner) > 0 && strlen(new_owner) == 0)
         {
-          MMCLIENT_LOG_MED("%s(): server is DOWN!\n", __func__);
+          MMCLIENT_LOG_ERR("%s(): server is DOWN!\n", __func__);
 
           /* Cleanup state */
           MMCLIENT_LOG_LOW("%s(): cleanup state...\n", __func__);
@@ -1390,12 +1332,10 @@ static void mmclient_dbus_toggle_watch(DBusWatch *watch, void *data)
 
   if (dbus_watch_get_enabled(watch))
   {
-    MMCLIENT_LOG_LOW("%s(): watch toggled....add [%p]\n", __func__, (void*) watch);
     mmclient_dbus_add_watch(watch, data);
   }
   else
   {
-    MMCLIENT_LOG_LOW("%s(): watch toggled....remove [%p]\n", __func__, (void*) watch);
     mmclient_dbus_remove_watch(watch, data);
   }
 
@@ -1597,16 +1537,12 @@ static void mmclient_dbus_toggle_timeout(DBusTimeout *timeout, void *data)
     goto bail;
   }
 
-  MMCLIENT_LOG_LOW("%s(): timeout toggled!\n", __func__);
-
   if (dbus_timeout_get_enabled(timeout))
   {
-    MMCLIENT_LOG_LOW("%s(): adding timeout\n", __func__);
     mmclient_dbus_add_timeout(timeout, data);
   }
   else
   {
-    MMCLIENT_LOG_LOW("%s(): removing timeout\n", __func__);
     mmclient_dbus_remove_timeout(timeout, data);
   }
 
@@ -1837,7 +1773,7 @@ int mmclient_dbus_init(void)
 {
   int rc = MM_FAILURE;
   int reti;
-  pid_t proc_id;
+  pid_t proc_pid;
   char proc_name[MAX_PROC_NAMELEN];
   char client_dbus_name[MMCLIENT_MAX_DBUS_STR_LEN];
   size_t bytes = 0;
@@ -1868,10 +1804,10 @@ int mmclient_dbus_init(void)
   memset(proc_name, 0, sizeof(proc_name));
   memset(client_dbus_name, 0, sizeof(client_dbus_name));
 
-  proc_id = getpid();
-  mmclient_dbus_get_proc_name(proc_id, proc_name, MAX_PROC_NAMELEN);
+  proc_pid = getpid();
+  mmclient_util_get_proc_name(proc_pid, proc_name, MAX_PROC_NAMELEN);
   bytes = snprintf(client_dbus_name, sizeof(client_dbus_name), "%s.%s_%d",
-                   MMCLIENT_DBUS_NAME, proc_name, proc_id);
+                   MMCLIENT_DBUS_NAME, proc_name, proc_pid);
   if (bytes >= MMCLIENT_MAX_DBUS_STR_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): bus name was truncated! Able to copy only [%s]\n",

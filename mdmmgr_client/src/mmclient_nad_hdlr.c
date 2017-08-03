@@ -255,7 +255,7 @@ static mmclient_status_t mmclient_dealloc_nad_info
 
   if (0 == list_size)
   {
-    MMCLIENT_LOG_MED("%s(): List is already empty!\n", __func__);
+    MMCLIENT_LOG_LOW("%s(): List is already empty!\n", __func__);
     rc = MMCLIENT_SUCCESS;
     goto bail;
   }
@@ -394,7 +394,7 @@ mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
                                      (void*) num_nads);
   if (MM_SUCCESS != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): dbus message sending failed!", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -483,7 +483,7 @@ mmclient_hndl_t mmclient_get_nad_handle
                                    (void *) &nad_inst, (void *) nad_hndl);
   if (MM_SUCCESS != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -559,7 +559,7 @@ mmclient_status_t mmclient_get_nad_status
 
   if (!mmclient_lookup_nad_info(nad_hndl))
   {
-    MMCLIENT_LOG_MED("%s(): NAD handle does not exist!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): NAD handle does not exist!\n", __func__);
     goto bail;
   }
 
@@ -592,11 +592,11 @@ mmclient_status_t mmclient_get_nad_status
 
   if (MM_SUCCESS != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): server response: NAD status: %d\n", __func__, *nad_status);
+  MMCLIENT_LOG_LOW("%s(): server response: NAD status: %d\n", __func__, *nad_status);
 
   if (*nad_status == MMCLIENT_NAD_STATUS_UNKNOWN)
   {
@@ -667,7 +667,7 @@ mmclient_status_t mmclient_set_nad_status
 
   if (!mmclient_lookup_nad_info(nad_hndl))
   {
-    MMCLIENT_LOG_MED("%s(): NAD handle does not exist!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): NAD handle does not exist!\n", __func__);
     goto bail;
   }
 
@@ -713,6 +713,14 @@ mmclient_status_t mmclient_set_nad_status
                        __func__, nad_status);
       rc = MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get NAD status!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -797,17 +805,17 @@ mmclient_status_t mmclient_get_nad_device_info
 
   if (MM_SUCCESS != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): device_info->validity_mask: 0x%x\n",
+  MMCLIENT_LOG_LOW("%s(): device_info->validity_mask: 0x%x\n",
                    __func__, device_info->validity_mask);
-  MMCLIENT_LOG_MED("%s():   IMEI: %s\n",
+  MMCLIENT_LOG_LOW("%s():   IMEI: %s\n",
                    __func__, device_info->imei);
-  MMCLIENT_LOG_MED("%s():   MEID: %s\n",
+  MMCLIENT_LOG_LOW("%s():   MEID: %s\n",
                    __func__, device_info->meid);
-  MMCLIENT_LOG_MED("%s():   sw_version: %s\n",
+  MMCLIENT_LOG_LOW("%s():   sw_version: %s\n",
                    __func__, device_info->sw_version);
 
   if (device_info->validity_mask == 0)
@@ -864,7 +872,7 @@ mmclient_status_t mmclient_release_nad_handle
 
   if (!mmclient_lookup_nad_info(nad_hndl))
   {
-    MMCLIENT_LOG_MED("%s(): NAD handle does not exist! Nothing to do...returning success\n",
+    MMCLIENT_LOG_MED("%s(): NAD handle does not exist! Nothing to do, returning success\n",
                      __func__);
     rc = MMCLIENT_SUCCESS;
     goto bail;
@@ -898,7 +906,7 @@ mmclient_status_t mmclient_release_nad_handle
 
   if (MM_SUCCESS != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1010,7 +1018,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   {
     if (curr->nad_inst == nad_inst)
     {
-      MMCLIENT_LOG_LOW("%s(): cleanup state for NAD handle [%s] on NAD inst [%d]\n",
+      MMCLIENT_LOG_MED("%s(): cleanup state for NAD handle [%s] on NAD inst [%d]\n",
                        __func__, curr->nad_hndl, nad_inst);
       if (curr == nad_info_list)
       {
@@ -1055,7 +1063,7 @@ int mmclient_nad_cleanup_state(void)
   struct nad_info_t* curr_node = NULL;
   struct nad_info_t* next_node = NULL;
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up NAD state...", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up NAD state...", __func__);
 
   curr_node = nad_info_list;
   while (curr_node != NULL)

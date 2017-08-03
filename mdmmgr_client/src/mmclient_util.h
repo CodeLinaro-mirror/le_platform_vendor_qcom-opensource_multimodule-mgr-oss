@@ -36,7 +36,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +44,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 #include <inttypes.h>
 #include <time.h>
+#include <syslog.h>
 
 /*===========================================================================
                      GLOBAL DEFINITIONS AND DECLARATIONS
@@ -59,18 +59,63 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define TRUE  1
 #define FALSE 0
 
+#define MM_SUCCESS 1
+#define MM_FAILURE 0
+
 #define LOG_FILE_LOCATION    "/data/misc/mmclient"
 #define LOG_FILE_PREFIX      "mmclient_log"
 #define MAX_LOGFILE_NAMELEN  512
 
-FILE *logging_fd;
-int log_to_file;
+#define MAX_PROC_NAMELEN     50
 
-/* TODO implement a circular buffer for logging in file otherwise need
-   to do adb logging */
+#define MAX_TIME_FORMAT_LEN  10
+#define MAX_TIME_STAMP_LEN   25
 
-#define MAX_TIME_FORMAT_LEN 10
-#define MAX_TIME_STAMP_LEN  25
+#define LOG_LEVEL_NONE       0x0
+#define LOG_LEVEL_ERROR      0x1
+#define LOG_LEVEL_VERBOSE    0x3
+
+/* Different logging options for client. To switch logging uncomment
+   the desired mode, comment out the other and recompile the code */
+#define MMCLIENT_SYSLOG_LOG 1
+/*#define MMCLIENT_FILE_LOG   2*/
+
+int log_level;
+
+/*============================================================================
+  FUNCTION: mmclient_util_get_proc_name
+============================================================================*/
+/*!
+@brief
+  Utility function to get the name of the process
+*/
+/*==========================================================================*/
+int mmclient_util_get_proc_name
+(
+  pid_t proc_id,
+  char  *name,
+  int   namelen
+);
+
+/*============================================================================
+  FUNCTION: mmclient_util_log_init
+============================================================================*/
+/*!
+@brief
+  Utility function to initialize logging state
+*/
+/*==========================================================================*/
+void mmclient_util_log_init(void);
+
+/*============================================================================
+  FUNCTION: mmclient_util_log_deinit
+============================================================================*/
+/*!
+@brief
+  Utility function to de-initialize logging state
+*/
+/*==========================================================================*/
+void mmclient_util_log_deinit(void);
 
 #define TIME_STAMP(time_stamp)                                \
   struct    timeval tv;                                       \
@@ -85,61 +130,116 @@ int log_to_file;
            tm_info,                                           \
            msec);
 
-#define  MMCLIENT_LOG_ERR(...)                                \
-  do {                                                        \
-    if (log_to_file && logging_fd)                            \
-    {                                                         \
-      char timestamp[MAX_TIME_STAMP_LEN];                     \
-      TIME_STAMP(timestamp);                                  \
-      fprintf(logging_fd,"%25s %70s %40s():%3u (ERR):",       \
-              timestamp, __FILE__, __func__, __LINE__);       \
-      fprintf(logging_fd,__VA_ARGS__);                        \
-      fprintf(logging_fd,"\n");                               \
-      fflush(logging_fd);                                     \
-    }                                                         \
-  } while(0);
+#ifdef MMCLIENT_SYSLOG_LOG
+  int   log_to_syslog;
+  char  proc_name[MAX_PROC_NAMELEN];
+  pid_t proc_id;
 
-#define  MMCLIENT_LOG_HIGH(...)                               \
-  do {                                                        \
-    if (log_to_file && logging_fd)                            \
-    {                                                         \
-      char timestamp[MAX_TIME_STAMP_LEN];                     \
-      TIME_STAMP(timestamp);                                  \
-      fprintf(logging_fd,"%25s %70s %40s():%3u (HIGH):",      \
-              timestamp, __FILE__, __func__, __LINE__);       \
-      fprintf(logging_fd,__VA_ARGS__);                        \
-      fprintf(logging_fd,"\n");                               \
-      fflush(logging_fd);                                     \
-    }                                                         \
-  } while(0);
+  #define  MMCLIENT_LOG_ERR(fmt, args...)                               \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_syslog && (log_level & LOG_LEVEL_ERROR))               \
+      {                                                                 \
+        syslog(LOG_ERR, "%s (%d):%s:%d (ERR) " fmt, proc_name,          \
+                          proc_id, __FILE__, __LINE__, ##args);         \
+      }                                                                 \
+    } while(0);
 
-#define  MMCLIENT_LOG_MED(...)                                \
-  do {                                                        \
-    if (log_to_file && logging_fd)                            \
-    {                                                         \
-      char timestamp[MAX_TIME_STAMP_LEN];                     \
-      TIME_STAMP(timestamp);                                  \
-      fprintf(logging_fd,"%25s %70s %40s():%3u (MED):",       \
-              timestamp, __FILE__, __func__, __LINE__);       \
-      fprintf(logging_fd,__VA_ARGS__);                        \
-      fprintf(logging_fd,"\n");                               \
-      fflush(logging_fd);                                     \
-    }                                                         \
-  } while(0);
+  #define  MMCLIENT_LOG_HIGH(fmt, args...)                              \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_syslog && (log_level == LOG_LEVEL_VERBOSE))            \
+      {                                                                 \
+        syslog(LOG_WARNING, "%s (%d):%s:%d (HIGH) " fmt, proc_name,     \
+                              proc_id, __FILE__, __LINE__, ##args);     \
+      }                                                                 \
+    } while(0);
 
-#define  MMCLIENT_LOG_LOW(...)                                \
-  do {                                                        \
-    if (log_to_file && logging_fd)                            \
-    {                                                         \
-      char timestamp[MAX_TIME_STAMP_LEN];                     \
-      TIME_STAMP(timestamp);                                  \
-      fprintf(logging_fd,"%25s %70s %40s():%3u (LOW):",       \
-              timestamp, __FILE__, __func__, __LINE__);       \
-      fprintf(logging_fd,__VA_ARGS__);                        \
-      fprintf(logging_fd,"\n");                               \
-      fflush(logging_fd);                                     \
-    }                                                         \
-  } while(0);
+  #define  MMCLIENT_LOG_MED(fmt, args...)                               \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_syslog && (log_level & LOG_LEVEL_ERROR))               \
+      {                                                                 \
+        syslog(LOG_NOTICE, "%s (%d):%s:%d (MED) " fmt, proc_name,       \
+                             proc_id, __FILE__, __LINE__, ##args);      \
+      }                                                                 \
+    } while(0);
+
+  #define  MMCLIENT_LOG_LOW(fmt, args...)                               \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_syslog && (log_level == LOG_LEVEL_VERBOSE))            \
+      {                                                                 \
+        syslog(LOG_INFO, "%s (%d):%s:%d (LOW) " fmt, proc_name,         \
+                           proc_id, __FILE__, __LINE__, ##args);        \
+      }                                                                 \
+    } while(0);
+#endif /* MMCLIENT_SYSLOG_LOG */
+
+#ifdef MMCLIENT_FILE_LOG
+  FILE *logging_fd;
+  int log_to_file;
+
+  #define MMCLIENT_LOG_ERR(...)                                         \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_file && logging_fd && (log_level & LOG_LEVEL_ERROR))   \
+      {                                                                 \
+        char timestamp[MAX_TIME_STAMP_LEN];                             \
+        TIME_STAMP(timestamp);                                          \
+        fprintf(logging_fd,"%25s %70s %40s():%3u (ERR):",               \
+                timestamp, __FILE__, __func__, __LINE__);               \
+        fprintf(logging_fd,__VA_ARGS__);                                \
+        fprintf(logging_fd,"\n");                                       \
+        fflush(logging_fd);                                             \
+      }                                                                 \
+    } while(0);
+
+  #define MMCLIENT_LOG_HIGH(...)                                        \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_file && logging_fd && (log_level == LOG_LEVEL_VERBOSE))\
+      {                                                                 \
+        char timestamp[MAX_TIME_STAMP_LEN];                             \
+        TIME_STAMP(timestamp);                                          \
+        fprintf(logging_fd,"%25s %70s %40s():%3u (HIGH):",              \
+                timestamp, __FILE__, __func__, __LINE__);               \
+        fprintf(logging_fd,__VA_ARGS__);                                \
+        fprintf(logging_fd,"\n");                                       \
+        fflush(logging_fd);                                             \
+      }                                                                 \
+    } while(0);
+
+  #define MMCLIENT_LOG_MED(...)                                         \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_file && logging_fd && (log_level & LOG_LEVEL_ERROR))   \
+      {                                                                 \
+        char timestamp[MAX_TIME_STAMP_LEN];                             \
+        TIME_STAMP(timestamp);                                          \
+        fprintf(logging_fd,"%25s %70s %40s():%3u (MED):",               \
+                timestamp, __FILE__, __func__, __LINE__);               \
+        fprintf(logging_fd,__VA_ARGS__);                                \
+        fprintf(logging_fd,"\n");                                       \
+        fflush(logging_fd);                                             \
+      }                                                                 \
+    } while(0);
+
+  #define MMCLIENT_LOG_LOW(...)                                         \
+    do                                                                  \
+    {                                                                   \
+      if (log_to_file && logging_fd && (log_level == LOG_LEVEL_VERBOSE))\
+      {                                                                 \
+        char timestamp[MAX_TIME_STAMP_LEN];                             \
+        TIME_STAMP(timestamp);                                          \
+        fprintf(logging_fd,"%25s %70s %40s():%3u (LOW):",               \
+                timestamp, __FILE__, __func__, __LINE__);               \
+        fprintf(logging_fd,__VA_ARGS__);                                \
+        fprintf(logging_fd,"\n");                                       \
+        fflush(logging_fd);                                             \
+      }                                                                 \
+    } while(0);
+#endif /* MMCLIENT_FILE_LOG */
 
 #endif /* _MMCLIENT_UTIL_H_ */
 

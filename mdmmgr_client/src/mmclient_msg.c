@@ -692,7 +692,7 @@ static int mmclient_process_nad_srvc_msgs
       {
         /* Send the NAD handle */
         nad_hndl = (char*) data;
-        MMCLIENT_LOG_MED("%s(): Encoding NAD hndl: %s\n", __func__, nad_hndl);
+        MMCLIENT_LOG_LOW("%s(): Encoding NAD hndl: %s\n", __func__, nad_hndl);
 
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
         {
@@ -852,7 +852,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         nad_hndl = (unsigned char*) data;
-        MMCLIENT_LOG_MED("%s(): Requesting Data hndl for NAD handle: %s\n", __func__, nad_hndl);
+        MMCLIENT_LOG_LOW("%s(): Requesting Data hndl for NAD handle: %s\n", __func__, nad_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -876,7 +876,7 @@ static int mmclient_process_data_srvc_msgs
         }
 
         strncpy((char *) data, (char *)nad_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
-        MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (unsigned char*) data);
+        MMCLIENT_LOG_LOW("%s(): NAD handle copied locally (data): %s\n", __func__, (unsigned char*) data);
       }
     }
 
@@ -887,7 +887,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*) data;
-        MMCLIENT_LOG_MED("%s(): Sending Data hndl for NAD handle: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Sending Data hndl for NAD handle: %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -910,7 +910,7 @@ static int mmclient_process_data_srvc_msgs
         }
 
         strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
-        MMCLIENT_LOG_MED("%s(): Data handle returned from server: %s\n", __func__, (unsigned char*)data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle returned from server: %s\n", __func__, (unsigned char*)data_hndl);
       }
 
     }
@@ -949,7 +949,7 @@ static int mmclient_process_data_srvc_msgs
 
         data_call_params = *((mmclient_data_call_param_info_t *)msg_payload);
 
-        MMCLIENT_LOG_MED("%s() Decoded params Data handle %s \n", __func__,
+        MMCLIENT_LOG_LOW("%s() Decoded params Data handle %s \n", __func__,
                                                                 data_call_params.data_hndl);
         /* Copy the content locally */
         *((mmclient_data_call_param_info_t*)data) = data_call_params;
@@ -965,7 +965,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         start_data_resp = *((uint16_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending Start Data response : %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending Start Data response : %s\n", __func__,
                                                                (start_data_resp == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &start_data_resp))
         {
@@ -988,7 +988,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Start data call response: %d\n", __func__, start_data_resp);
+        MMCLIENT_LOG_LOW("%s(): Start data call response: %d\n", __func__, start_data_resp);
         *( (int*) data ) = start_data_resp;
       }
 
@@ -1001,7 +1001,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*)data;
-        MMCLIENT_LOG_MED("%s(): Stopping Data call on Data hndl %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Stopping Data call on Data hndl %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1023,7 +1023,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Data handle to stop data call on: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle to stop data call on: %s\n", __func__, data_hndl);
         strncpy((( char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
       }
 
@@ -1036,7 +1036,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         stop_data_resp = *((uint16_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending Stop data call response handle: %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending Stop data call response handle: %s\n", __func__,
                                                                           (stop_data_resp == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &stop_data_resp))
         {
@@ -1059,7 +1059,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Stop data call response: %d\n", __func__, stop_data_resp);
+        MMCLIENT_LOG_LOW("%s(): Stop data call response: %d\n", __func__, stop_data_resp);
         *( (int*) data ) = stop_data_resp;
       }
 
@@ -1072,7 +1072,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*)data;
-        MMCLIENT_LOG_MED("%s(): Releasing Data hndl %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Releasing Data hndl %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1094,7 +1094,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Data handle to be released from server: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle to be released from server: %s\n", __func__, data_hndl);
         strncpy((( char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
       }
 
@@ -1114,7 +1114,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*)data;
-        MMCLIENT_LOG_MED("%s(): Getting call end reason on Data hndl %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Getting call end reason on Data hndl %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1136,7 +1136,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Data handle to query call end reason on: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle to query call end reason on: %s\n", __func__, data_hndl);
         strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
       }
 
@@ -1188,7 +1188,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*)data;
-        MMCLIENT_LOG_MED("%s(): Querying call info on Data hndl %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Querying call info on Data hndl %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1210,7 +1210,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Data handle to query info on on: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle to query info on on: %s\n", __func__, data_hndl);
         strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
       }
 
@@ -1331,7 +1331,7 @@ static int mmclient_process_data_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         data_hndl = (unsigned char*)data;
-        MMCLIENT_LOG_MED("%s(): Querying Bearer tech on Data hndl %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Querying Bearer tech on Data hndl %s\n", __func__, data_hndl);
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &data_hndl))
         {
           MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1353,7 +1353,7 @@ static int mmclient_process_data_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): Data handle to query Bearer tech on: %s\n", __func__, data_hndl);
+        MMCLIENT_LOG_LOW("%s(): Data handle to query Bearer tech on: %s\n", __func__, data_hndl);
         strncpy(((char *) data), (char *)data_hndl, MMCLIENT_MAX_DATA_HNDL_LEN);
       }
   }
@@ -1469,7 +1469,7 @@ static int mmclient_process_profile_srvc_msgs
 
         profile_params = *((mmclient_prof_param_t *)msg_payload);
 
-        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s \n", __func__,
+        MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s \n", __func__,
                                                                 profile_params.nad_hndl);
         /* Copy the content locally */
         *((mmclient_prof_param_t*)data) = profile_params;
@@ -1581,7 +1581,7 @@ static int mmclient_process_profile_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         reti = *((uint32_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending profile delete response : %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending profile delete response : %s\n", __func__,
                                                                (reti == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &reti))
         {
@@ -1604,7 +1604,7 @@ static int mmclient_process_profile_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): profile delete response: %u\n", __func__, reti);
+        MMCLIENT_LOG_LOW("%s(): profile delete response: %u\n", __func__, reti);
         *( (uint32_t*) data ) = reti;
       }
 
@@ -1644,7 +1644,7 @@ static int mmclient_process_profile_srvc_msgs
 
         profile_params = *((mmclient_prof_param_t *)msg_payload);
 
-        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s prof num %d \n", __func__,
+        MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s prof num %d \n", __func__,
                                                                 profile_params.nad_hndl,
                                                                 profile_params.prof_num);
         /* Copy the content locally */
@@ -1661,7 +1661,7 @@ static int mmclient_process_profile_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         reti = *((uint32_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending profile modify response : %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending profile modify response : %s\n", __func__,
                                                                (reti == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT32, &reti))
         {
@@ -1684,7 +1684,7 @@ static int mmclient_process_profile_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): profile modify response: %u\n", __func__, reti);
+        MMCLIENT_LOG_LOW("%s(): profile modify response: %u\n", __func__, reti);
         *( (uint32_t*) data ) = reti;
       }
 
@@ -1772,7 +1772,7 @@ static int mmclient_process_sim_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nad_hndl = (char*) data;
-          MMCLIENT_LOG_MED("%s(): Requesting SIM hndl for NAD handle: %s\n", __func__, nad_hndl);
+          MMCLIENT_LOG_LOW("%s(): Requesting SIM hndl for NAD handle: %s\n", __func__, nad_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1796,7 +1796,7 @@ static int mmclient_process_sim_srvc_msgs
           }
 
           strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-          MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (char*) data);
+          MMCLIENT_LOG_LOW("%s(): NAD handle copied locally (data): %s\n", __func__, (char*) data);
         }
       }
 
@@ -1807,7 +1807,7 @@ static int mmclient_process_sim_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           sim_hndl = (char*) data;
-          MMCLIENT_LOG_MED("%s(): Sending SIM hndl for NAD handle: %s\n", __func__, sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): Sending SIM hndl for NAD handle: %s\n", __func__, sim_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &sim_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1830,7 +1830,7 @@ static int mmclient_process_sim_srvc_msgs
           }
 
           strncpy(((char *) data), sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-          MMCLIENT_LOG_MED("%s(): SIM handle returned from server: %s\n", __func__, (char*)sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): SIM handle returned from server: %s\n", __func__, (char*)sim_hndl);
         }
 
       }
@@ -1842,7 +1842,7 @@ static int mmclient_process_sim_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           sim_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Releasing SIM hndl %s\n", __func__, sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): Releasing SIM hndl %s\n", __func__, sim_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &sim_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -1864,7 +1864,7 @@ static int mmclient_process_sim_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): SIM handle to be released from server: %s\n", __func__, sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): SIM handle to be released from server: %s\n", __func__, sim_hndl);
           strncpy(((char *) data), sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
         }
       }
@@ -2212,7 +2212,7 @@ static int mmclient_process_sim_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           sim_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Querying sim properties on SIM hndl %s\n", __func__, sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): Querying sim properties on SIM hndl %s\n", __func__, sim_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &sim_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -2234,7 +2234,7 @@ static int mmclient_process_sim_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): SIM handle to query info on on: %s\n", __func__, sim_hndl);
+          MMCLIENT_LOG_LOW("%s(): SIM handle to query info on on: %s\n", __func__, sim_hndl);
           strncpy(((char *) data), sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
         }
       }
@@ -2779,7 +2779,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nad_hndl = (char*) data;
-          MMCLIENT_LOG_MED("%s(): Requesting NW reg hndl for NAD handle: %s\n", __func__, nad_hndl);
+          MMCLIENT_LOG_LOW("%s(): Requesting NW reg hndl for NAD handle: %s\n", __func__, nad_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nad_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -2803,7 +2803,7 @@ static int mmclient_process_nw_reg_srvc_msgs
           }
 
           strncpy(((char *) data), nad_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
-          MMCLIENT_LOG_MED("%s(): NAD handle copied locally (data): %s\n", __func__, (char*) data);
+          MMCLIENT_LOG_LOW("%s(): NAD handle copied locally (data): %s\n", __func__, (char*) data);
         }
       }
 
@@ -2814,7 +2814,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*) data;
-          MMCLIENT_LOG_MED("%s(): Sending NW Reg hndl for NAD handle: %s\n", __func__, nw_reg_hndl);
+          MMCLIENT_LOG_LOW("%s(): Sending NW Reg hndl for NAD handle: %s\n", __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &nw_reg_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -2837,7 +2837,7 @@ static int mmclient_process_nw_reg_srvc_msgs
           }
 
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
-          MMCLIENT_LOG_MED("%s(): NW reg handle returned from server: %s\n", __func__, (char*)nw_reg_hndl);
+          MMCLIENT_LOG_LOW("%s(): NW reg handle returned from server: %s\n", __func__, (char*)nw_reg_hndl);
         }
 
       }
@@ -2849,7 +2849,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Releasing NW Reg hndl %s\n", __func__, nw_reg_hndl);
+          MMCLIENT_LOG_LOW("%s(): Releasing NW Reg hndl %s\n", __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING , &nw_reg_hndl))
           {
             MMCLIENT_LOG_ERR("%s(): failed to encode response msg for srvc_id [%d]:msg_id [%d]!\n",
@@ -2871,7 +2871,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): NW Reg handle to be released from server: %s\n", __func__, nw_reg_hndl);
+          MMCLIENT_LOG_LOW("%s(): NW Reg handle to be released from server: %s\n", __func__, nw_reg_hndl);
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
       }
@@ -2914,7 +2914,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Querying nw reg properties/operator on NW Reg hndl %s\n",
+          MMCLIENT_LOG_LOW("%s(): Querying nw reg properties/operator on NW Reg hndl %s\n",
                            __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
           {
@@ -2937,7 +2937,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): NW Reg handle to query info on on: %s\n",
+          MMCLIENT_LOG_LOW("%s(): NW Reg handle to query info on on: %s\n",
                            __func__, nw_reg_hndl);
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
@@ -3075,7 +3075,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Requesting nw reg scan with NW Reg hndl %s\n",
+          MMCLIENT_LOG_LOW("%s(): Requesting nw reg scan with NW Reg hndl %s\n",
                            __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
           {
@@ -3098,7 +3098,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): NW Reg handle to perform network scan with: %s\n",
+          MMCLIENT_LOG_LOW("%s(): NW Reg handle to perform network scan with: %s\n",
                            __func__, nw_reg_hndl);
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
@@ -3141,7 +3141,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Querying nw reg radio settings on NW Reg hndl %s\n",
+          MMCLIENT_LOG_LOW("%s(): Querying nw reg radio settings on NW Reg hndl %s\n",
                            __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
           {
@@ -3164,7 +3164,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): NW Reg handle to query radio settings on: %s\n",
+          MMCLIENT_LOG_LOW("%s(): NW Reg handle to query radio settings on: %s\n",
                            __func__, nw_reg_hndl);
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
@@ -3371,7 +3371,7 @@ static int mmclient_process_nw_reg_srvc_msgs
         if (TYPE_ENCODE == enc_type)
         {
           nw_reg_hndl = (char*)data;
-          MMCLIENT_LOG_MED("%s(): Querying nw reg network time on NW Reg hndl %s\n",
+          MMCLIENT_LOG_LOW("%s(): Querying nw reg network time on NW Reg hndl %s\n",
                            __func__, nw_reg_hndl);
           if (!dbus_message_iter_append_basic(args, DBUS_TYPE_STRING, &nw_reg_hndl))
           {
@@ -3394,7 +3394,7 @@ static int mmclient_process_nw_reg_srvc_msgs
             goto bail;
           }
 
-          MMCLIENT_LOG_MED("%s(): NW Reg handle to query network time with: %s\n",
+          MMCLIENT_LOG_LOW("%s(): NW Reg handle to query network time with: %s\n",
                            __func__, nw_reg_hndl);
           strncpy(((char *) data), nw_reg_hndl, MMCLIENT_MAX_NW_REG_HNDL_LEN);
         }
@@ -3663,7 +3663,7 @@ static int mmclient_process_nw_reg_srvc_msgs
 
           if (nw_reg_cb_scan_params.nw_reg_scanned_operators.num_operators > 0)
           {
-            MMCLIENT_LOG_MED("%s(): Decoded param struct:"
+            MMCLIENT_LOG_LOW("%s(): Decoded param struct:"
                              " nw_reg_hndl=%s num_operators=%d status[0]=%d"
                              " mcc[0]=%s mnc[0]=%s name[0]=[%s]\n",
                              __func__,
@@ -3676,7 +3676,7 @@ static int mmclient_process_nw_reg_srvc_msgs
           }
           else
           {
-            MMCLIENT_LOG_MED("%s(): Decoded param struct: nw_reg_hndl=%s num_operators=0\n",
+            MMCLIENT_LOG_LOW("%s(): Decoded param struct: nw_reg_hndl=%s num_operators=0\n",
                            __func__,
                            nw_reg_cb_scan_params.nw_reg_hndl);
           }
@@ -3758,7 +3758,7 @@ static int mmclient_process_bandwidth_srvc_msgs
 
           bw_query = *((mmclient_bw_query_t *)msg_payload);
 
-          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
+          MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s Evt %d \n", __func__,
                                                                        bw_query.nad_hndl,
                                                                        bw_query.evt);
           /* Copy the content locally */
@@ -3775,7 +3775,7 @@ static int mmclient_process_bandwidth_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         bw_resp = *((uint16_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending BW ind reg response : %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending BW ind reg response : %s\n", __func__,
                                                                (bw_resp == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &bw_resp))
         {
@@ -3796,7 +3796,7 @@ static int mmclient_process_bandwidth_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): BW ind reg response: %d\n", __func__, bw_resp);
+        MMCLIENT_LOG_LOW("%s(): BW ind reg response: %d\n", __func__, bw_resp);
         *( (int*) data ) = bw_resp;
       }
 
@@ -3837,7 +3837,7 @@ static int mmclient_process_bandwidth_srvc_msgs
 
           bw_ind_cb_params = *((mmclient_bw_ind_container_t *)msg_payload);
 
-          MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s Evt %d \n", __func__,
+          MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s Evt %d \n", __func__,
                                                                        bw_ind_cb_params.nad_hndl,
                                                                        bw_ind_cb_params.evt);
           /* Copy the content locally */
@@ -4003,7 +4003,7 @@ static int mmclient_process_dsd_srvc_msgs
         /* Copy the content locally */
         memcpy(data, msg_payload, sizeof(mmclient_data_sys_req_param_t));
 
-        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s\n",
+        MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s\n",
                            __func__, (char *)((mmclient_data_sys_req_param_t *)data)->nad_hndl);
 
       } /* TYPE_DECODE */
@@ -4015,7 +4015,7 @@ static int mmclient_process_dsd_srvc_msgs
       if (TYPE_ENCODE == enc_type)
       {
         dsd_resp = *((uint16_t*) data);
-        MMCLIENT_LOG_MED("%s(): Sending DSD ind reg response : %s\n", __func__,
+        MMCLIENT_LOG_LOW("%s(): Sending DSD ind reg response : %s\n", __func__,
                                                                (dsd_resp == MM_SUCCESS)? "Success":"Failure");
         if (!dbus_message_iter_append_basic(args, DBUS_TYPE_UINT16, &dsd_resp))
         {
@@ -4036,7 +4036,7 @@ static int mmclient_process_dsd_srvc_msgs
           goto bail;
         }
 
-        MMCLIENT_LOG_MED("%s(): DSD ind reg response: %d\n", __func__, dsd_resp);
+        MMCLIENT_LOG_LOW("%s(): DSD ind reg response: %d\n", __func__, dsd_resp);
         *( (int*) data ) = dsd_resp;
       }
 
@@ -4073,7 +4073,7 @@ static int mmclient_process_dsd_srvc_msgs
         /* Copy the content locally */
         memcpy(data, msg_payload, sizeof(mmclient_data_sys_info_param_t));
 
-        MMCLIENT_LOG_MED("%s() Decoded params Nad handle %s\n",
+        MMCLIENT_LOG_LOW("%s() Decoded params Nad handle %s\n",
                     __func__, (char *)((mmclient_data_sys_info_param_t *)data)->nad_hndl);
 
       } /* TYPE_DECODE */
@@ -4731,7 +4731,7 @@ int mmclient_dbus_send_msg_sync
     goto bail;
   }
 
-  /* Send the message and wait for reply, default timeout is 5 secs */
+  /* Send the message and wait for reply, default timeout is 50 secs */
   reply_msg = dbus_connection_send_with_reply_and_block(conn, msg, MMCLIENT_DBUS_DEFAULT_TIMEOUT,
                                                         &err);
   if (dbus_error_is_set(&err))

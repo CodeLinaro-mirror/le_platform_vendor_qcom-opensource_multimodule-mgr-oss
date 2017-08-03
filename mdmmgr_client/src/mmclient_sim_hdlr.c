@@ -115,8 +115,6 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   DBusConnection        *conn = NULL;
   char sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
 
-  MMCLIENT_LOG_ERR("%s(): Running mmclient_sim_get_srvc_hndl\n", __func__);
-
   if(!nad_hndl)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
@@ -196,6 +194,10 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
     mmclient_free_msg_hdr(msg_hdr);
 
     return (mm_sim_client_info[i].st_hndl);
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -305,7 +307,13 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret == MM_SUCCESS)
+  {
     return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+  }
 
 bail:
   return MMCLIENT_FAILURE;
@@ -410,7 +418,7 @@ mmclient_status_t mmclient_sim_enter_pin
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -507,9 +515,11 @@ mmclient_status_t mmclient_sim_change_pin
   msg_hdr->client_id = dbus_client_state->client_id;
 
   strncpy(change_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-  memcpy(&(change_pin_params.change_pin_info), change_pin_info, sizeof(mmclient_sim_change_pin_info_t));
+  memcpy(&(change_pin_params.change_pin_info), change_pin_info,
+         sizeof(mmclient_sim_change_pin_info_t));
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
@@ -521,7 +531,7 @@ mmclient_status_t mmclient_sim_change_pin
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -618,9 +628,11 @@ mmclient_status_t mmclient_sim_reset_pin
   msg_hdr->client_id = dbus_client_state->client_id;
 
   strncpy(reset_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-  memcpy(&(reset_pin_params.reset_pin_info), reset_pin_info, sizeof(mmclient_sim_reset_pin_info_t));
+  memcpy(&(reset_pin_params.reset_pin_info), reset_pin_info,
+         sizeof(mmclient_sim_reset_pin_info_t));
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
@@ -632,7 +644,7 @@ mmclient_status_t mmclient_sim_reset_pin
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -737,9 +749,11 @@ mmclient_status_t mmclient_sim_set_pin_protection
   msg_hdr->client_id = dbus_client_state->client_id;
 
   strncpy(pin_protection_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
-  memcpy(&(pin_protection_params.lock_pin_info), lock_pin_info, sizeof(mmclient_sim_lock_pin_info_t));
+  memcpy(&(pin_protection_params.lock_pin_info), lock_pin_info,
+         sizeof(mmclient_sim_lock_pin_info_t));
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync( conn,
                                      message,
@@ -751,7 +765,7 @@ mmclient_status_t mmclient_sim_set_pin_protection
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -847,7 +861,8 @@ mmclient_status_t mmclient_sim_get_properties
     msg_hdr->msg_id = MSG_ID_SIM_GET_PROPERTIES_REQ;
     msg_hdr->client_id = dbus_client_state->client_id;
 
-    MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+    MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                     __func__, mm_sim_client_info[i].sim_hndl);
 
     ret = mmclient_dbus_send_msg_sync( conn,
                                        message,
@@ -860,7 +875,7 @@ mmclient_status_t mmclient_sim_get_properties
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -985,6 +1000,14 @@ mmclient_status_t mmclient_sim_register_ind
       mmclient_free_msg_hdr(msg_hdr);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to register for SIM related indications!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -1088,8 +1111,8 @@ mmclient_status_t mmclient_sim_read_record
   read_record_params.length = length;
   read_record_params.record = record;
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__,
-                   mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync(conn,
                                     message,
@@ -1101,7 +1124,7 @@ mmclient_status_t mmclient_sim_read_record
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1203,12 +1226,14 @@ mmclient_status_t mmclient_sim_read_transparent
   msg_hdr->msg_id = MSG_ID_SIM_READ_TRANSPARENT_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  strncpy(read_transparent_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  strncpy(read_transparent_params.sim_hndl, mm_sim_client_info[i].sim_hndl,
+          MMCLIENT_MAX_SIM_HNDL_LEN);
   memcpy(&(read_transparent_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
   read_transparent_params.length = length;
   read_transparent_params.offset = offset;
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync(conn,
                                     message,
@@ -1220,7 +1245,7 @@ mmclient_status_t mmclient_sim_read_transparent
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1316,10 +1341,12 @@ mmclient_status_t mmclient_sim_get_file_attributes
   msg_hdr->msg_id = MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ;
   msg_hdr->client_id = dbus_client_state->client_id;
 
-  strncpy(get_file_attrib_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  strncpy(get_file_attrib_params.sim_hndl, mm_sim_client_info[i].sim_hndl,
+          MMCLIENT_MAX_SIM_HNDL_LEN);
   memcpy(&(get_file_attrib_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
   ret = mmclient_dbus_send_msg_sync(conn,
                                     message,
@@ -1331,7 +1358,7 @@ mmclient_status_t mmclient_sim_get_file_attributes
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1391,7 +1418,7 @@ mmclient_status_t mmclient_sim_availability_hdlr
   {
     if(mm_sim_client_info[i].mmclient_cb_func)
     {
-      MMCLIENT_LOG_MED("%s(): Calling client avail cb function\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Calling client avail cb function\n", __func__);
       mm_sim_client_info[i].mmclient_cb_func(sim_availability,
                                               mm_sim_client_info[i].user_data);
     }
@@ -1439,8 +1466,8 @@ mmclient_status_t mmclient_sim_properties_hdlr
 {
   int i;
 
-  MMCLIENT_LOG_MED("%s(): In mmclient_sim_properties_hdlr...\n", __func__);
-  MMCLIENT_LOG_MED("%s(): imsi is %s\n", __func__, sim_properties.imsi);
+  MMCLIENT_LOG_LOW("%s(): In mmclient_sim_properties_hdlr...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): imsi is %s\n", __func__, sim_properties.imsi);
 
   if (sim_hndl == NULL)
   {
@@ -1463,7 +1490,7 @@ mmclient_status_t mmclient_sim_properties_hdlr
   {
     if(mm_sim_client_info[i].mmclient_ind_cb_fn)
     {
-      MMCLIENT_LOG_MED("%s(): Calling client properties cb function\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Calling client properties cb function\n", __func__);
       mm_sim_client_info[i].mmclient_ind_cb_fn(&sim_properties,
                                                 mm_sim_client_info[i].user_data);
     }
@@ -1498,7 +1525,7 @@ void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 
   MMCLIENT_SIM_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up SIM state for NAD inst [%d]\n",
+  MMCLIENT_LOG_MED("%s(): cleaning up SIM state for NAD inst [%d]\n",
                    __func__, nad_inst);
 
   for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
@@ -1536,7 +1563,7 @@ int mmclient_sim_cleanup_state(void)
 
   MMCLIENT_SIM_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up SIM state...", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up SIM state...", __func__);
 
   for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
   {

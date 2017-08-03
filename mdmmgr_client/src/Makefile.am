@@ -33,6 +33,7 @@ libmmclient_msg_la_LIBADD = $(requiredlibs) $(DBUS_LIBS)
 
 ################## Modem Manager Client Library #######################
 libmdmmgr_client_sources = mmclient.c \
+                           mmclient_util.c \
                            mmclient_dbus.c \
                            mmclient_nad_hdlr.c \
                            mmclient_ds_hdlr.c \

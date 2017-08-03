@@ -516,7 +516,7 @@ mmclient_status_t mmclient_nw_reg_get_properties
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -626,12 +626,19 @@ mmclient_status_t mmclient_nw_reg_register_network
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Register Network succeeded!\n", __func__);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to register network!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -731,7 +738,7 @@ mmclient_status_t mmclient_nw_reg_get_operator
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -848,6 +855,10 @@ mmclient_status_t mmclient_nw_reg_scan_operators
       return MMCLIENT_SUCCESS;
     }
   }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+  }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
@@ -946,7 +957,7 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1056,12 +1067,19 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Set radio Settings succeeded!\n", __func__);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to set radio settings!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -1161,7 +1179,7 @@ mmclient_status_t mmclient_nw_reg_get_network_time
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1201,8 +1219,8 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
 {
   int i;
 
-  MMCLIENT_LOG_MED("%s(): In mmclient_nw_reg_properties_hdlr...\n", __func__);
-  MMCLIENT_LOG_MED("%s(): status is %d\n", __func__, nw_reg_properties.status);
+  MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_properties_hdlr...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): status is %d\n", __func__, nw_reg_properties.status);
 
   if (nw_reg_hndl == NULL)
   {
@@ -1224,7 +1242,7 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
 
   if(mm_nw_reg_client_info[i].mmclient_cb_func)
   {
-    MMCLIENT_LOG_MED("%s(): Calling client properties cb function\n", __func__);
+    MMCLIENT_LOG_LOW("%s(): Calling client properties cb function\n", __func__);
     mm_nw_reg_client_info[i].mmclient_cb_func(&nw_reg_properties,
                                                mm_nw_reg_client_info[i].user_data);
   }
@@ -1271,7 +1289,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
 {
   int i;
 
-  MMCLIENT_LOG_MED("%s(): In mmclient_nw_reg_scan_operators_hdlr...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_scan_operators_hdlr...\n", __func__);
 
   if (!nw_reg_hndl || !scanned_operators)
   {
@@ -1279,7 +1297,7 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
     goto bail;
   }
 
-  MMCLIENT_LOG_MED("%s(): num_operators %d\n", __func__, scanned_operators->num_operators);
+  MMCLIENT_LOG_LOW("%s(): num_operators %d\n", __func__, scanned_operators->num_operators);
 
   for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
   {
@@ -1390,7 +1408,7 @@ mmclient_status_t mmclient_attach_get_status
 
   if(ret != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
@@ -1485,12 +1503,19 @@ mmclient_status_t mmclient_attach_set_attach
 
   if(ret == MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send succeeded!\n", __func__);
     if(reti == MM_SUCCESS)
     {
-      MMCLIENT_LOG_MED("%s(): Attach/Detach succeeded!\n", __func__);
+      MMCLIENT_LOG_LOW("%s(): Attach/Detach succeeded!\n", __func__);
       return MMCLIENT_SUCCESS;
     }
+    else
+    {
+      MMCLIENT_LOG_ERR("%s(): attach/detach operation failed!\n", __func__);
+    }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
   }
 
 bail:
@@ -1515,7 +1540,7 @@ void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up NW REG state for NAD inst [%d]\n",
+  MMCLIENT_LOG_MED("%s(): cleaning up NW REG state for NAD inst [%d]\n",
                    __func__, nad_inst);
 
   for (i = 0; i < MMCLIENT_MAX_NW_REG_CLIENT; i++)
@@ -1554,7 +1579,7 @@ int mmclient_nw_reg_cleanup_state(void)
 
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up NW REG state...", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up NW REG state...", __func__);
 
   for (i = 0; i < MMCLIENT_MAX_NW_REG_CLIENT; i++)
   {
