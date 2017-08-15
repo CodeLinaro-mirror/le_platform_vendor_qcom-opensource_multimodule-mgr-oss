@@ -55,7 +55,7 @@ typedef struct
   mmclient_sim_cb_func_t   mmclient_cb_func;
   mmclient_sim_ind_cb_fn_t mmclient_ind_cb_fn;
   void                     *user_data;
-  char                     sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  char                     sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nad_inst_t      nad_inst;
 } mmclient_sim_client_info_t;
 
@@ -105,15 +105,14 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   void                     *user_data
 )
 {
-  /*Use the IPC to invoke acquire SIM service handle from Modem Manager on the NAD
-  instance corresponding to the NAD handle provided here*/
-
-  int i,ret = MM_FAILURE;
+  int                   i = 0;
+  int                   bytes = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
+  char                  sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  char sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
 
   if(!nad_hndl)
   {
@@ -158,28 +157,37 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_GET_SRVC_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  /*mmclient_lookup_nad_info(nh)*/
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_GET_SRVC_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*) nad_hndl,
-                                    (void*)&sim_hndl);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*) nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) &sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     MMCLIENT_SIM_LIST_MUTEX_LOCK();
+
+    bytes = snprintf(mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", sim_hndl);
+    if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+    {
+      MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+      MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+      goto bail;
+    }
 
     mm_sim_client_info[i].valid = MM_TRUE;
     mm_sim_client_info[i].mmclient_cb_func = cb;
     mm_sim_client_info[i].user_data = user_data;
-    snprintf(mm_sim_client_info[i].sim_hndl,
-             MMCLIENT_MAX_SIM_HNDL_LEN,
-             sim_hndl);
     mm_sim_client_info[i].st_hndl = (mmclient_sim_hndl_t) mm_sim_client_info[i].sim_hndl;
     mm_sim_client_info[i].nad_inst = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
 
@@ -197,7 +205,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
@@ -228,10 +236,11 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_sim_release_srvc_hndl
 (
-   mmclient_sim_hndl_t sim_hndl
+  mmclient_sim_hndl_t sim_hndl
 )
 {
-  int i, ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -281,15 +290,21 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  ret = mmclient_dbus_send_msg( conn,
-                                message,
-                                msg_hdr,
-                                TYPE_ENCODE,
-                                (void*)&(mm_sim_client_info[i].sim_hndl));
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_RELEASE_SRVC_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg(conn, message, msg_hdr,
+                               (void*) &(mm_sim_client_info[i].sim_hndl),
+                               MMCLIENT_MAX_SRVC_HNDL_LEN);
 
   /*Call function to release SIM handle
   /Rel_data_srvc_handle never fails*/
@@ -306,13 +321,13 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     return MMCLIENT_SUCCESS;
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
@@ -347,14 +362,15 @@ mmclient_status_t mmclient_sim_enter_pin
   mmclient_sim_enter_pin_info_t *enter_pin_info
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  int reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                             i = 0;
+  int                             bytes = 0;
+  int                             ret = MMCLIENT_MSG_NO_ERR;
+  int                             reti = MM_FAILURE;
   mmclient_sim_enter_pin_params_t enter_pin_params;
+  mmclient_dbus_state_t           *dbus_client_state = NULL;
+  mmclient_msg_hdr_t              *msg_hdr = NULL;
+  DBusMessage                     *message = NULL;
+  DBusConnection                  *conn = NULL;
 
   if(!sim_hndl || !enter_pin_info)
   {
@@ -399,26 +415,41 @@ mmclient_status_t mmclient_sim_enter_pin
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_ENTER_PIN_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(enter_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_ENTER_PIN_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_enter_pin_params_t);
+
+  bytes = snprintf(enter_pin_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(enter_pin_params.enter_pin_info), enter_pin_info, sizeof(mmclient_sim_enter_pin_info_t));
 
-  MMCLIENT_LOG_MED("%s(): Sending message to dbus sim_hndl=%s\n", __func__, mm_sim_client_info[i].sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
+                   __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*) &enter_pin_params,
-                                     (void*) &reti);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*) &enter_pin_params,
+                                    (unsigned int) sizeof(mmclient_sim_enter_pin_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -459,13 +490,15 @@ mmclient_status_t mmclient_sim_change_pin
   mmclient_sim_change_pin_info_t *change_pin_info
 )
 {
-  int i;
-  int ret, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                              i = 0;
+  int                              bytes = 0;
+  int                              ret = MMCLIENT_MSG_NO_ERR;
+  int                              reti = MM_SUCCESS;
   mmclient_sim_change_pin_params_t change_pin_params;
+  mmclient_dbus_state_t            *dbus_client_state = NULL;
+  mmclient_msg_hdr_t               *msg_hdr = NULL;
+  DBusMessage                      *message = NULL;
+  DBusConnection                   *conn = NULL;
 
   if(!sim_hndl || !change_pin_info)
   {
@@ -510,28 +543,41 @@ mmclient_status_t mmclient_sim_change_pin
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_CHANGE_PIN_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(change_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_CHANGE_PIN_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_change_pin_params_t);
+
+  bytes = snprintf(change_pin_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(change_pin_params.change_pin_info), change_pin_info,
          sizeof(mmclient_sim_change_pin_info_t));
 
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&change_pin_params,
-                                     (void*)&reti);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &change_pin_params,
+                                    (unsigned int) sizeof(mmclient_sim_change_pin_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -572,13 +618,15 @@ mmclient_status_t mmclient_sim_reset_pin
   mmclient_sim_reset_pin_info_t *reset_pin_info
 )
 {
-  int i;
-  int ret, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                             i = 0;
+  int                             bytes = 0;
+  int                             ret = MMCLIENT_MSG_NO_ERR;
+  int                             reti = MM_FAILURE;
   mmclient_sim_reset_pin_params_t reset_pin_params;
+  mmclient_dbus_state_t           *dbus_client_state = NULL;
+  mmclient_msg_hdr_t              *msg_hdr = NULL;
+  DBusMessage                     *message = NULL;
+  DBusConnection                  *conn = NULL;
 
   if(!sim_hndl || !reset_pin_info)
   {
@@ -623,28 +671,41 @@ mmclient_status_t mmclient_sim_reset_pin
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_RESET_PIN_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(reset_pin_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_RESET_PIN_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_reset_pin_params_t);
+
+  bytes = snprintf(reset_pin_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(reset_pin_params.reset_pin_info), reset_pin_info,
          sizeof(mmclient_sim_reset_pin_info_t));
 
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&reset_pin_params,
-                                     (void*)&reti);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &reset_pin_params,
+                                    (unsigned int) sizeof(mmclient_sim_reset_pin_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -685,13 +746,15 @@ mmclient_status_t mmclient_sim_set_pin_protection
   mmclient_sim_lock_pin_info_t *lock_pin_info
 )
 {
-  int i;
-  int ret, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                                  i = 0;
+  int                                  bytes = 0;
+  int                                  ret = MMCLIENT_MSG_NO_ERR;
+  int                                  reti = MM_FAILURE;
   mmclient_sim_pin_protection_params_t pin_protection_params;
+  mmclient_dbus_state_t                *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                   *msg_hdr = NULL;
+  DBusMessage                          *message = NULL;
+  DBusConnection                       *conn = NULL;
 
   if(!sim_hndl || !lock_pin_info)
   {
@@ -744,28 +807,41 @@ mmclient_status_t mmclient_sim_set_pin_protection
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_SET_PIN_PROTECTION_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(pin_protection_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_SET_PIN_PROTECTION_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_pin_protection_params_t);
+
+  bytes = snprintf(pin_protection_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(pin_protection_params.lock_pin_info), lock_pin_info,
          sizeof(mmclient_sim_lock_pin_info_t));
 
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&pin_protection_params,
-                                     (void*)&reti);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &pin_protection_params,
+                                    (unsigned int) sizeof(mmclient_sim_pin_protection_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -802,12 +878,12 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_sim_get_properties
 (
-  mmclient_sim_hndl_t sim_hndl,
+  mmclient_sim_hndl_t       sim_hndl,
   mmclient_sim_properties_t *sim_properties
 )
 {
-  int i;
-  int ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -857,25 +933,32 @@ mmclient_status_t mmclient_sim_get_properties
 
     /* Prepare message reply */
     msg_hdr = mmclient_get_msg_hdr();
-    msg_hdr->srvc_id = SRVC_ID_SIM;
-    msg_hdr->msg_id = MSG_ID_SIM_GET_PROPERTIES_REQ;
-    msg_hdr->client_id = dbus_client_state->client_id;
+    if (!msg_hdr)
+    {
+      MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+      goto bail;
+    }
+
+    msg_hdr->srvc_id     = SRVC_ID_SIM;
+    msg_hdr->msg_id      = MSG_ID_SIM_GET_PROPERTIES_REQ;
+    msg_hdr->client_id   = dbus_client_state->client_id;
+    msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+    msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
     MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                      __func__, mm_sim_client_info[i].sim_hndl);
 
-    ret = mmclient_dbus_send_msg_sync( conn,
-                                       message,
-                                       msg_hdr,
+    ret = mmclient_dbus_send_msg_sync( conn, message, msg_hdr,
                                        (void*)(mm_sim_client_info[i].sim_hndl),
-                                       (void*) sim_properties);
+                                       MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) sim_properties,
+                                       (unsigned int) sizeof(mmclient_sim_properties_t));
 
     mmclient_free_msg_hdr(msg_hdr);
   }
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -918,15 +1001,15 @@ mmclient_status_t mmclient_sim_register_ind
   void*                                   user_data
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  int reti = MM_FAILURE;
-
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                         i = 0;
+  int                         bytes = 0;
+  int                         ret = MMCLIENT_MSG_NO_ERR;
+  int                         reti = MM_FAILURE;
   mmclient_sim_register_ind_t register_ind_params;
+  mmclient_dbus_state_t       *dbus_client_state = NULL;
+  mmclient_msg_hdr_t          *msg_hdr = NULL;
+  DBusMessage                 *message = NULL;
+  DBusConnection              *conn = NULL;
 
   if(!sim_hndl)
   {
@@ -970,22 +1053,34 @@ mmclient_status_t mmclient_sim_register_ind
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_REGISTER_IND_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(register_ind_params.sim_hndl,
-          mm_sim_client_info[i].sim_hndl,
-          MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_REGISTER_IND_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_register_ind_t);
+
+  bytes = snprintf(register_ind_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   register_ind_params.validity_mask = validity_mask;
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&register_ind_params,
-                                     (void*)&reti );
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*)&register_ind_params,
+                                    (unsigned int) sizeof(mmclient_sim_register_ind_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
@@ -1007,7 +1102,7 @@ mmclient_status_t mmclient_sim_register_ind
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
@@ -1050,14 +1145,14 @@ mmclient_status_t mmclient_sim_read_record
   mmclient_sim_record_content_t *sim_record_content
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
-
+  int                               i = 0;
+  int                               bytes = 0;
+  int                               ret = MMCLIENT_MSG_NO_ERR;
   mmclient_sim_read_record_params_t read_record_params;
+  mmclient_dbus_state_t             *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                *msg_hdr = NULL;
+  DBusMessage                       *message = NULL;
+  DBusConnection                    *conn = NULL;
 
   if(!sim_hndl || !file_info_ptr || !sim_record_content)
   {
@@ -1102,11 +1197,26 @@ mmclient_status_t mmclient_sim_read_record
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_READ_RECORD_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(read_record_params.sim_hndl, mm_sim_client_info[i].sim_hndl, MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_READ_RECORD_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_read_record_params_t);
+
+  bytes = snprintf(read_record_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(read_record_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
   read_record_params.length = length;
   read_record_params.record = record;
@@ -1114,17 +1224,16 @@ mmclient_status_t mmclient_sim_read_record
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*) &read_record_params,
-                                    (void*) sim_record_content);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &read_record_params,
+                                    (unsigned int) sizeof(mmclient_sim_read_record_params_t),
+                                    (void*) sim_record_content,
+                                    (unsigned int) sizeof(mmclient_sim_record_content_t));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -1170,14 +1279,14 @@ mmclient_status_t mmclient_sim_read_transparent
   mmclient_sim_transparent_content_t *sim_transparent_content
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
-
+  int                                    i = 0;
+  int                                    bytes = 0;
+  int                                    ret = MMCLIENT_MSG_NO_ERR;
   mmclient_sim_read_transparent_params_t read_transparent_params;
+  mmclient_dbus_state_t                  *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                     *msg_hdr = NULL;
+  DBusMessage                            *message = NULL;
+  DBusConnection                         *conn = NULL;
 
   if(!sim_hndl || !file_info_ptr || !sim_transparent_content)
   {
@@ -1222,12 +1331,26 @@ mmclient_status_t mmclient_sim_read_transparent
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_READ_TRANSPARENT_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(read_transparent_params.sim_hndl, mm_sim_client_info[i].sim_hndl,
-          MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_READ_TRANSPARENT_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_read_transparent_params_t);
+
+  bytes = snprintf(read_transparent_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(read_transparent_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
   read_transparent_params.length = length;
   read_transparent_params.offset = offset;
@@ -1235,17 +1358,16 @@ mmclient_status_t mmclient_sim_read_transparent
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*) &read_transparent_params,
-                                    (void*) sim_transparent_content);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &read_transparent_params,
+                                    (unsigned int) sizeof(mmclient_sim_read_transparent_params_t),
+                                    (void*) sim_transparent_content,
+                                    (unsigned int) sizeof(mmclient_sim_transparent_content_t));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed! [%d]\n", __func__, ret);
     goto bail;
   }
 
@@ -1280,19 +1402,19 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_sim_get_file_attributes
 (
-  mmclient_sim_hndl_t                sim_hndl,
-  mmclient_sim_file_info_t           *file_info_ptr,
-  mmclient_sim_file_attributes_t     *sim_file_attributes
+  mmclient_sim_hndl_t            sim_hndl,
+  mmclient_sim_file_info_t       *file_info_ptr,
+  mmclient_sim_file_attributes_t *sim_file_attributes
 )
 {
-  int i;
-  int ret = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
-
+  int                                       i = 0;
+  int                                       bytes = 0;
+  int                                       ret = MMCLIENT_MSG_NO_ERR;
   mmclient_sim_get_file_attributes_params_t get_file_attrib_params;
+  mmclient_dbus_state_t                     *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                        *msg_hdr = NULL;
+  DBusMessage                               *message = NULL;
+  DBusConnection                            *conn = NULL;
 
   if(!sim_hndl || !file_info_ptr || !sim_file_attributes)
   {
@@ -1337,28 +1459,41 @@ mmclient_status_t mmclient_sim_get_file_attributes
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_SIM;
-  msg_hdr->msg_id = MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(get_file_attrib_params.sim_hndl, mm_sim_client_info[i].sim_hndl,
-          MMCLIENT_MAX_SIM_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_SIM;
+  msg_hdr->msg_id      = MSG_ID_SIM_GET_FILE_ATTRIBUTES_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_sim_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_sim_get_file_attributes_params_t);
+
+  bytes = snprintf(get_file_attrib_params.sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_sim_client_info[i].sim_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   memcpy(&(get_file_attrib_params.file_info), file_info_ptr, sizeof(mmclient_sim_file_info_t));
 
   MMCLIENT_LOG_LOW("%s(): Sending message to dbus sim_hndl=%s\n",
                    __func__, mm_sim_client_info[i].sim_hndl);
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*) &get_file_attrib_params,
-                                    (void*) sim_file_attributes);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &get_file_attrib_params,
+                                    (unsigned int)sizeof(mmclient_sim_get_file_attributes_params_t),
+                                    (void*) sim_file_attributes,
+                                    (unsigned int) sizeof(mmclient_sim_file_attributes_t));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
     goto bail;
   }
 
@@ -1396,7 +1531,8 @@ mmclient_status_t mmclient_sim_availability_hdlr
   mmclient_sim_availability_t sim_availability
 )
 {
-  int i;
+  int i = 0;
+
   if (sim_hndl == NULL)
   {
     goto bail;
@@ -1464,7 +1600,7 @@ mmclient_status_t mmclient_sim_properties_hdlr
   mmclient_sim_properties_t   sim_properties
 )
 {
-  int i;
+  int i = 0;
 
   MMCLIENT_LOG_LOW("%s(): In mmclient_sim_properties_hdlr...\n", __func__);
   MMCLIENT_LOG_LOW("%s(): imsi is %s\n", __func__, sim_properties.imsi);

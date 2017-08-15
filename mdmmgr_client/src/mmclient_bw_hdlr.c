@@ -71,7 +71,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 struct mmclient_bw_info_t
 {
   mmclient_nad_inst_t         nad_inst;
-  char                        nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char                        nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_bw_ind_cb_func_t   cb;
   void                        *user_data;
   struct mmclient_bw_info_t   *next;
@@ -115,7 +115,8 @@ static int mmclient_alloc_bw_hndl
   void                       *user_data
 )
 {
-  int rc = MM_FAILURE;
+  int                       rc = MM_FAILURE;
+  int                       bytes = 0;
   struct mmclient_bw_info_t *bw_hndl_entry = NULL;
 
   MMCLIENT_BW_LIST_MUTEX_LOCK();
@@ -139,8 +140,15 @@ static int mmclient_alloc_bw_hndl
     goto bail;
   }
 
+  bytes = snprintf(bw_hndl_entry->nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    free(bw_hndl_entry);
+    bw_hndl_entry = NULL;
+    goto bail;
+  }
   bw_hndl_entry->nad_inst = mmclient_get_nad_inst_for_nad_hndl((mmclient_nad_hndl_t) nad_hndl);
-  snprintf(bw_hndl_entry->nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN, "%s", nad_hndl);
   bw_hndl_entry->cb        = cb;
   bw_hndl_entry->user_data = user_data;
 
@@ -149,7 +157,8 @@ static int mmclient_alloc_bw_hndl
   bw_hndl_list = bw_hndl_entry;
 
   list_size++;
-  MMCLIENT_LOG_LOW("%s(): successfully added BW handle for NAD [%s] to list\n", __func__, nad_hndl);
+  MMCLIENT_LOG_LOW("%s(): successfully added BW handle for NAD [%s] to list\n",
+                   __func__, nad_hndl);
 
   rc = MM_SUCCESS;
 
@@ -288,7 +297,7 @@ mmclient_status_t mmclient_bandwidth_register_ind
 {
   int                   ret = MMCLIENT_FAILURE;
   int                   reti = MM_FAILURE;
-  int                   rc = MM_FAILURE;
+  int                   rc = MMCLIENT_MSG_NO_ERR;
   int                   bytes = 0;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
@@ -330,33 +339,32 @@ mmclient_status_t mmclient_bandwidth_register_ind
     goto bail;
   }
 
-  msg_hdr->srvc_id    = SRVC_ID_BW_REG;
-  msg_hdr->msg_id     = MSG_ID_BANDWIDTH_IND_REG_REQ;
-  msg_hdr->client_id  = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_BW_REG;
+  msg_hdr->msg_id      = MSG_ID_BANDWIDTH_IND_REG_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_bw_query_t);
 
   MMCLIENT_LOG_MED("%s(): Registering for BW indication for NAD handle %s!\n",
                    __func__, (char *)nad_hndl);
 
-  bytes = snprintf((char *)bw_query.nad_hndl,
-                   MMCLIENT_MAX_NAD_HNDL_LEN,
-                   "%s",
-                   (char *)nad_hndl);
-  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  bytes = snprintf((char *) bw_query.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   (char *) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+    goto bail;
   }
 
   bw_query.evt = evt;
 
-  rc = mmclient_dbus_send_msg_sync(conn,
-                                   message,
-                                   msg_hdr,
-                                   (void*)&bw_query,
-                                   (void*)&reti);
+  rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &bw_query,
+                                   (unsigned int) sizeof(mmclient_bw_query_t),
+                                   (void*) &reti, (unsigned int) sizeof(int));
 
-  if(rc != MM_SUCCESS)
+  if(rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
     goto bail;
   }
 
@@ -412,14 +420,14 @@ mmclient_status_t mmclient_bandwidth_query
 )
 {
   int                         ret = MMCLIENT_FAILURE;
-  int                         rc = MM_FAILURE;
+  int                         rc = MMCLIENT_MSG_NO_ERR;
   int                         bytes = 0;
   mmclient_dbus_state_t       *dbus_client_state = NULL;
   mmclient_msg_hdr_t          *msg_hdr = NULL;
   DBusMessage                 *message = NULL;
   DBusConnection              *conn = NULL;
-  mmclient_bw_query_t          bw_query;
-  mmclient_bw_ind_container_t  bw_resp;
+  mmclient_bw_query_t         bw_query;
+  mmclient_bw_ind_container_t bw_resp;
 
   memset(&bw_query, 0, sizeof(bw_query));
 
@@ -455,32 +463,32 @@ mmclient_status_t mmclient_bandwidth_query
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_BW_REG;
-  msg_hdr->msg_id = MSG_ID_BANDWIDTH_QUERY_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_BW_REG;
+  msg_hdr->msg_id      = MSG_ID_BANDWIDTH_QUERY_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_bw_query_t);
 
   MMCLIENT_LOG_MED("%s(): Querying for BW evts for NAD handle %s!\n", __func__, (char *)nad_hndl);
 
-  bytes = snprintf((char *)bw_query.nad_hndl,
-                   MMCLIENT_MAX_NAD_HNDL_LEN,
-                   "%s",
-                   (char *)nad_hndl);
-  if (bytes > MMCLIENT_MAX_NAD_HNDL_LEN)
+  bytes = snprintf((char *) bw_query.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   (char *) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred while preparing NAD handle!\n", __func__);
+    goto bail;
   }
 
   bw_query.evt = evt;
 
-  rc = mmclient_dbus_send_msg_sync(conn,
-                                   message,
-                                   msg_hdr,
-                                   (void*)&bw_query,
-                                   (void*)&bw_resp);
+  rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &bw_query,
+                                   (unsigned int) sizeof(mmclient_bw_query_t),
+                                   (void*) &bw_resp,
+                                   (unsigned int) sizeof(mmclient_bw_ind_container_t));
 
-  if(rc != MM_SUCCESS)
+  if(rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): Sync send failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
     goto bail;
   }
 

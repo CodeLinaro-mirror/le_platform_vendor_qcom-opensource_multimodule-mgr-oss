@@ -30,9 +30,7 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ******************************************************************************/
-
 #ifdef FEATURE_DATAOSS_TARGET_MCTM
-
 /*============================================================================
                              INCLUDE FILES
 ============================================================================*/
@@ -51,7 +49,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 struct mmclient_dsd_info_t
 {
   mmclient_nad_inst_t            nad_inst;
-  char                           nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char                           nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_data_sys_cb_info_t    cb_info;
   struct mmclient_dsd_info_t   * next;
 };
@@ -94,6 +92,7 @@ static int mmclient_alloc_dsd_hndl
 )
 {
   struct mmclient_dsd_info_t *dsd_hndl_entry = NULL;
+  int                        bytes = 0;
 
   if (!nad_hndl || !cb_info)
   {
@@ -115,8 +114,15 @@ static int mmclient_alloc_dsd_hndl
     return MM_FAILURE;
   }
 
-  snprintf(dsd_hndl_entry->nad_hndl,
-                 MMCLIENT_MAX_NAD_HNDL_LEN, "%s", nad_hndl);
+  bytes = snprintf(dsd_hndl_entry->nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occured!\n", __func__);
+    free(dsd_hndl_entry);
+    dsd_hndl_entry = NULL;
+    return MM_FAILURE;
+  }
+
   dsd_hndl_entry->nad_inst =
            mmclient_get_nad_inst_for_nad_hndl((mmclient_nad_hndl_t)nad_hndl);
   dsd_hndl_entry->cb_info = *cb_info;
@@ -181,16 +187,16 @@ static int mmclient_release_dsd_hndl
 }
 
 /*============================================================================
-   FUNCTION  mmclient_lookup_dsd_hndl
-  ============================================================================*/
-  /*!
-  @brief
-    Helper function to lookup DSD call information for the provided NAD handle
+  FUNCTION  mmclient_lookup_dsd_hndl
+============================================================================*/
+/*!
+@brief
+  Helper function to lookup DSD call information for the provided NAD handle
 
-  @return Valid handle information if it exists, NULL otherwise
+@return Valid handle information if it exists, NULL otherwise
 
-  @arg nad_hndl - NAD handle
-  */
+@arg nad_hndl - NAD handle
+*/
 /*==========================================================================*/
 static struct mmclient_dsd_info_t* mmclient_lookup_dsd_hndl
 (
@@ -223,11 +229,10 @@ static struct mmclient_dsd_info_t* mmclient_lookup_dsd_hndl
 /*============================================================================
                            GLOBAL DEFINITIONS
 ============================================================================*/
-
 /*============================================================================
-   FUNCTION  mmclient_dsd_ind_hdlr
-  ============================================================================*/
-  /*!
+  FUNCTION  mmclient_dsd_ind_hdlr
+============================================================================*/
+/*!
   @brief
     Handler for dsd indications
 
@@ -236,7 +241,7 @@ static struct mmclient_dsd_info_t* mmclient_lookup_dsd_hndl
     MMCLIENT_FAILURE
 
   @arg cb_params - indication parameters
-  */
+*/
 /*==========================================================================*/
 mmclient_status_t mmclient_dsd_ind_hdlr
 (
@@ -280,9 +285,9 @@ mmclient_status_t mmclient_dsd_ind_hdlr
 }
 
 /*============================================================================
-   FUNCTION  mmclient_register_data_sys_status_ind
-  ============================================================================*/
-  /*!
+  FUNCTION  mmclient_register_data_sys_status_ind
+============================================================================*/
+/*!
   @brief
     Function to register data system status indications
 
@@ -293,7 +298,7 @@ mmclient_status_t mmclient_dsd_ind_hdlr
   @arg nad_hndl    - NAD handle
   @arg cb_info     - Data System Status callback info
   @arg reg_options - Registratio options
-  */
+*/
 /*==========================================================================*/
 mmclient_status_t mmclient_register_data_sys_status_ind
 (
@@ -304,12 +309,13 @@ mmclient_status_t mmclient_register_data_sys_status_ind
 {
   int                           ret = MMCLIENT_FAILURE;
   int                           reti = MM_FAILURE;
-  int                           rc = MM_FAILURE;
+  int                           rc = MMCLIENT_MSG_NO_ERR;
+  int                           bytes = 0;
+  mmclient_data_sys_req_param_t dsd_query;
   mmclient_dbus_state_t         *dbus_client_state = NULL;
   mmclient_msg_hdr_t            *msg_hdr = NULL;
   DBusMessage                   *message = NULL;
   DBusConnection                *conn = NULL;
-  mmclient_data_sys_req_param_t dsd_query;
   struct mmclient_dsd_info_t    *dsd_hndl_entry = NULL;
 
   memset(&dsd_query, 0, sizeof(dsd_query));
@@ -359,43 +365,48 @@ mmclient_status_t mmclient_register_data_sys_status_ind
     goto bail;
   }
 
-  msg_hdr->srvc_id    = SRVC_ID_DATA_SYSTEM;
-  msg_hdr->msg_id     = MSG_ID_DATA_SYSTEM_IND_REG_REQ;
-  msg_hdr->client_id  = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_DATA_SYSTEM;
+  msg_hdr->msg_id      = MSG_ID_DATA_SYSTEM_IND_REG_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_data_sys_req_param_t);
 
   MMCLIENT_LOG_MED("%s(): Registering for DSD indication for NAD handle %s!\n",
                __func__, (char *)nad_hndl);
 
-  snprintf((char *)dsd_query.nad_hndl,
-               MMCLIENT_MAX_NAD_HNDL_LEN, "%s", (char *)nad_hndl);
+  bytes = snprintf((char *) dsd_query.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   (char *) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   if (reg_options)
   {
     dsd_query.reg_options = *reg_options;
   }
 
-  rc = mmclient_dbus_send_msg_sync(conn,
-                                   message,
-                                   msg_hdr,
-                                   (void*)&dsd_query,
-                                   (void*)&reti);
+  rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &dsd_query,
+                                   (unsigned int) sizeof(mmclient_data_sys_req_param_t),
+                                   (void*) &reti, (unsigned int) sizeof(int));
 
-  if (rc != MM_SUCCESS)
+  if (rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n",
-                             __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
     goto bail;
   }
 
   if (reti != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): DSD ind registration failed for Nad handle %s!\n",
-                             __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): DSD ind registration failed for Nad handle %s!\n",
+                     __func__, (char *)nad_hndl);
     goto bail;
   }
   else
   {
     MMCLIENT_LOG_MED("%s(): DSD ind registration succeeded for Nad handle %s!\n",
-                             __func__, (char *)nad_hndl);
+                     __func__, (char *)nad_hndl);
   }
 
   MMCLIENT_DSD_LIST_MUTEX_LOCK();
@@ -424,7 +435,8 @@ mmclient_status_t mmclient_register_data_sys_status_ind
 
   if (rc != MM_SUCCESS)
   {
-    MMCLIENT_LOG_MED("%s(): List allocation failed for NAD handle %s!\n", __func__, (char *)nad_hndl);
+    MMCLIENT_LOG_ERR("%s(): List allocation failed for NAD handle %s!\n",
+                     __func__, (char *)nad_hndl);
     goto bail;
   }
 
@@ -441,9 +453,9 @@ bail:
 }
 
 /*============================================================================
-   FUNCTION  mmclient_query_data_sys_status
-  ============================================================================*/
-  /*!
+  FUNCTION  mmclient_query_data_sys_status
+============================================================================*/
+/*!
   @brief
     Query current data system status
 
@@ -453,7 +465,7 @@ bail:
 
   @arg nad_hndl      - NAD handle
        data_sys_info - data sys status
-  */
+*/
 /*==========================================================================*/
 mmclient_status_t mmclient_query_data_sys_status
 (
@@ -462,7 +474,8 @@ mmclient_status_t mmclient_query_data_sys_status
 )
 {
   int                            ret = MMCLIENT_FAILURE;
-  int                            rc = MM_FAILURE;
+  int                            rc = MMCLIENT_MSG_NO_ERR;
+  int                            bytes = 0;
   mmclient_dbus_state_t          *dbus_client_state = NULL;
   mmclient_msg_hdr_t             *msg_hdr = NULL;
   DBusMessage                    *message = NULL;
@@ -518,25 +531,30 @@ mmclient_status_t mmclient_query_data_sys_status
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_DATA_SYSTEM;
-  msg_hdr->msg_id = MSG_ID_DATA_SYSTEM_QUERY_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_DATA_SYSTEM;
+  msg_hdr->msg_id      = MSG_ID_DATA_SYSTEM_QUERY_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_data_sys_req_param_t);
 
   MMCLIENT_LOG_MED("%s(): Querying for DSD evts for NAD handle %s!\n",
-                               __func__, (char *)nad_hndl);
-
-  snprintf((char *)dsd_query.nad_hndl,
-                 MMCLIENT_MAX_NAD_HNDL_LEN, "%s", (char *)nad_hndl);
-
-  rc = mmclient_dbus_send_msg_sync(conn,
-                                   message,
-                                   msg_hdr,
-                                   (void*)&dsd_query,
-                                   (void*)&dsd_resp);
-  if(rc != MM_SUCCESS)
-  {
-    MMCLIENT_LOG_MED("%s(): Sync send failed for NAD handle %s!\n",
                    __func__, (char *)nad_hndl);
+
+  bytes = snprintf((char *) dsd_query.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   (char *) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
+  rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &dsd_query,
+                                   (unsigned int) sizeof(mmclient_data_sys_req_param_t),
+                                   (void*) &dsd_resp,
+                                   (unsigned int) sizeof(mmclient_data_sys_info_param_t));
+  if(rc != MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
     goto bail;
   }
 
@@ -589,7 +607,7 @@ void mmclient_dsd_cleanup_state_for_nad_inst
   {
     if (curr->nad_inst == nad_inst)
     {
-      MMCLIENT_LOG_LOW("%s(): releasing dsd information for NAD handle [%s]"
+      MMCLIENT_LOG_MED("%s(): releasing dsd information for NAD handle [%s]"
                        " on NAD inst [%d]\n",
                        __func__, curr->nad_hndl, nad_inst);
       if (curr == dsd_hndl_list)
@@ -634,7 +652,7 @@ void mmclient_dsd_cleanup_state(void)
   struct mmclient_dsd_info_t *curr_node = NULL;
   struct mmclient_dsd_info_t *next_node = NULL;
 
-  MMCLIENT_LOG_LOW("%s(): cleaning up DSD state...\n", __func__);
+  MMCLIENT_LOG_MED("%s(): cleaning up DSD state...\n", __func__);
 
   MMCLIENT_DSD_LIST_MUTEX_LOCK();
 
