@@ -55,7 +55,7 @@ typedef struct
   void                         *user_data;
   mmclient_nw_reg_scan_cb_fn_t mmclient_scan_cb_func;
   void                         *scan_user_data;
-  char                         nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  char                         nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nad_inst_t          nad_inst;
 } mmclient_nw_reg_client_info_t;
 
@@ -70,6 +70,16 @@ pthread_mutex_t clnt_nw_reg_list_mtx = PTHREAD_MUTEX_INITIALIZER;
 #define MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK()                          \
   MMCLIENT_LOG_LOW("%s(): unlocking NW REG list mutex\n", __func__); \
   pthread_mutex_unlock(&clnt_nw_reg_list_mtx);
+
+pthread_mutex_t mmclient_nw_reg_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NW_REG_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking NW REG global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_nw_reg_global_mutex);
+
+#define MMCLIENT_NW_REG_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking NW REG global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_nw_reg_global_mutex);
 
 extern mmclient_nad_inst_t mmclient_get_nad_inst_for_nad_hndl
 (
@@ -104,16 +114,18 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
   void                 *user_data
 )
 {
-  /*Use the IPC to invoke acquire NW Reg service handle from Modem Manager on the NAD
-  instance corresponding to the NAD handle provided here*/
-  int i,ret = MM_FAILURE;
+  int                   i = 0;
+  int                   bytes = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
+  char                  nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
-  char nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
 
-  MMCLIENT_LOG_ERR("%s(): Running mmclient_nw_reg_get_srvc_hndl\n", __func__);
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
+
+  MMCLIENT_LOG_LOW("%s(): Running mmclient_nw_reg_get_srvc_hndl\n", __func__);
 
   if(!nad_hndl)
   {
@@ -147,7 +159,7 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
     MMCLIENT_LOG_ERR("%s(): connection ID is invalid!", __func__);
     goto bail;
   }
- 
+
   /* Get message object */
   message = mmclient_dbus_get_msg(TYPE_REQUEST, MSG_ID_NW_REG_GET_SRVC_HNDL_REQ, NULL);
   if(!message)
@@ -155,45 +167,66 @@ mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
     MMCLIENT_LOG_ERR("%s(): failed to get request message object!\n", __func__);
     goto bail;
   }
- 
+
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_GET_SRVC_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
- 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
+
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_GET_SRVC_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) nad_hndl,
-                                    (void*)&nw_reg_hndl);
- 
-  if(ret == MM_SUCCESS)
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) &nw_reg_hndl,
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN);
+
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
+    bytes = snprintf(mm_nw_reg_client_info[i].nw_reg_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+             nw_reg_hndl);
+    if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+    {
+      MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+      mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+      goto bail;
+    }
+
     mm_nw_reg_client_info[i].valid = MM_TRUE;
     mm_nw_reg_client_info[i].user_data = user_data;
-    snprintf(mm_nw_reg_client_info[i].nw_reg_hndl,
-             MMCLIENT_MAX_NW_REG_HNDL_LEN,
-             nw_reg_hndl);
-    mm_nw_reg_client_info[i].st_hndl = (mmclient_nw_reg_hndl_t) mm_nw_reg_client_info[i].nw_reg_hndl;
+    mm_nw_reg_client_info[i].st_hndl
+        = (mmclient_nw_reg_hndl_t) mm_nw_reg_client_info[i].nw_reg_hndl;
     mm_nw_reg_client_info[i].nad_inst = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
 
     MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
  
-    MMCLIENT_LOG_MED("%s(): Returning store handle %p for NW_REG handle %s index %d!\n", __func__,
-                     mm_nw_reg_client_info[i].st_hndl,
-                     mm_nw_reg_client_info[i].nw_reg_hndl,
-                     i);
+    MMCLIENT_LOG_MED("%s(): Returning store handle %p for NW_REG handle %s index %d!\n",
+                     __func__, mm_nw_reg_client_info[i].st_hndl,
+                     mm_nw_reg_client_info[i].nw_reg_hndl, i);
 
     mmclient_free_msg_hdr(msg_hdr);
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     return mm_nw_reg_client_info[i].st_hndl;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
  
 bail:
+  mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return NULL;
-
 }
 
 /*===========================================================================
@@ -222,11 +255,14 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   mmclient_nw_reg_hndl_t nw_reg_hndl
 )
 {
-  int i, ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -270,17 +306,22 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
     goto bail;
   }
 
-  /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  ret = mmclient_dbus_send_msg( conn,
-                                message,
-                                msg_hdr,
-                                TYPE_ENCODE,
-                                (void*)&(mm_nw_reg_client_info[i].nw_reg_hndl));
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_RELEASE_SRVC_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg(conn, message, msg_hdr,
+                               (void*) &(mm_nw_reg_client_info[i].nw_reg_hndl),
+                               MMCLIENT_MAX_SRVC_HNDL_LEN);
 
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
@@ -288,16 +329,26 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   mm_nw_reg_client_info[i].st_hndl = NULL;
   mm_nw_reg_client_info[i].mmclient_cb_func = NULL;
   mm_nw_reg_client_info[i].user_data = NULL;
+  mm_nw_reg_client_info[i].mmclient_scan_cb_func = NULL;
+  mm_nw_reg_client_info[i].scan_user_data = NULL;
   mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
  
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+  }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -334,14 +385,17 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
   void*                           user_data
 )
 {
-  int                            i;
-  int                            ret = MM_FAILURE;
+  int                            i = 0;
+  int                            bytes = 0;
+  int                            ret = MMCLIENT_MSG_NO_ERR;
   int                            reti = MM_FAILURE;
+  mmclient_nw_reg_register_ind_t register_ind;
   mmclient_dbus_state_t          *dbus_client_state = NULL;
   mmclient_msg_hdr_t             *msg_hdr = NULL;
   DBusMessage                    *message = NULL;
   DBusConnection                 *conn = NULL;
-  mmclient_nw_reg_register_ind_t register_ind;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -386,24 +440,35 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_REGISTER_IND_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(register_ind.nw_reg_hndl,
-          mm_nw_reg_client_info[i].nw_reg_hndl,
-          MMCLIENT_MAX_NW_REG_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_REGISTER_IND_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_nw_reg_register_ind_t);
+
+  bytes = snprintf(register_ind.nw_reg_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_nw_reg_client_info[i].nw_reg_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   register_ind.validity_mask = validity_mask;
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&register_ind,
-                                     (void*)&reti);
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &register_ind,
+                                    (unsigned int) sizeof(mmclient_nw_reg_register_ind_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
-  if(ret == MM_SUCCESS)
+  if (ret == MMCLIENT_MSG_NO_ERR)
   {
-    if(reti == MM_SUCCESS)
+    if (reti == MM_SUCCESS)
     {
       MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
@@ -414,12 +479,18 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -452,12 +523,14 @@ mmclient_status_t mmclient_nw_reg_get_properties
   mmclient_nw_reg_properties_t *nw_reg_properties
 )
 {
-  int                   i;
-  int                   ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !nw_reg_properties)
   {
@@ -502,27 +575,37 @@ mmclient_status_t mmclient_nw_reg_get_properties
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_GET_PROPERTIES_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_GET_PROPERTIES_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                    (void*) nw_reg_properties);
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) nw_reg_properties,
+                                    (unsigned int) sizeof(mmclient_nw_reg_properties_t));
  
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret != MM_SUCCESS)
+  if(ret != MMCLIENT_MSG_NO_ERR)
   {
     MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
     goto bail;
   }
 
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -554,13 +637,17 @@ mmclient_status_t mmclient_nw_reg_register_network
   mmclient_nw_reg_register_network_info_t *register_network_info
 )
 {
-  int i;
-  int ret, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                               i = 0;
+  int                               bytes = 0;
+  int                               ret = MMCLIENT_MSG_NO_ERR;
+  int                               reti = MM_FAILURE;
   mmclient_nw_reg_register_params_t register_nw_params;
+  mmclient_dbus_state_t             *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                *msg_hdr = NULL;
+  DBusMessage                       *message = NULL;
+  DBusConnection                    *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !register_network_info)
   {
@@ -605,30 +692,43 @@ mmclient_status_t mmclient_nw_reg_register_network
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_REGISTER_NETWORK_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(register_nw_params.nw_reg_hndl,
-          mm_nw_reg_client_info[i].nw_reg_hndl,
-          MMCLIENT_MAX_NW_REG_HNDL_LEN);
-  memcpy(&(register_nw_params.register_info),
-         register_network_info,
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_REGISTER_NETWORK_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_nw_reg_register_params_t);
+
+  bytes = snprintf(register_nw_params.nw_reg_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_nw_reg_client_info[i].nw_reg_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
+    goto bail;
+  }
+
+  memcpy(&(register_nw_params.register_info), register_network_info,
          sizeof(mmclient_nw_reg_register_network_info_t));
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) &register_nw_params,
-                                    (void*) &reti);
+                                    (unsigned int) sizeof(mmclient_nw_reg_register_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Register Network succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -638,10 +738,11 @@ mmclient_status_t mmclient_nw_reg_register_network
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -674,12 +775,14 @@ mmclient_status_t mmclient_nw_reg_get_operator
   mmclient_nw_reg_properties_t *curr_operator
 )
 {
-  int i;
-  int ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !curr_operator)
   {
@@ -724,27 +827,37 @@ mmclient_status_t mmclient_nw_reg_get_operator
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_GET_OPERATOR_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
-
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                    (void*) curr_operator);
-
-  mmclient_free_msg_hdr(msg_hdr);
-
-  if(ret != MM_SUCCESS)
+  if (!msg_hdr)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
     goto bail;
   }
 
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_GET_OPERATOR_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) curr_operator,
+                                    (unsigned int) sizeof(mmclient_nw_reg_properties_t));
+
+  mmclient_free_msg_hdr(msg_hdr);
+
+  if(ret != MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    goto bail;
+  }
+
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -778,13 +891,15 @@ mmclient_status_t mmclient_nw_reg_scan_operators
   void*                         user_data
 )
 {
-  int                            i;
-  int                            ret = MM_FAILURE;
-  int                            reti = MM_FAILURE;
-  mmclient_dbus_state_t          *dbus_client_state = NULL;
-  mmclient_msg_hdr_t             *msg_hdr = NULL;
-  DBusMessage                    *message = NULL;
-  DBusConnection                 *conn = NULL;
+  int                     i = 0;
+  int                     ret = MMCLIENT_MSG_NO_ERR;
+  int                     reti = MM_FAILURE;
+  mmclient_dbus_state_t   *dbus_client_state = NULL;
+  mmclient_msg_hdr_t      *msg_hdr = NULL;
+  DBusMessage             *message = NULL;
+  DBusConnection          *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl)
   {
@@ -829,17 +944,24 @@ mmclient_status_t mmclient_nw_reg_scan_operators
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_SCAN_OPERATORS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*) mm_nw_reg_client_info[i].nw_reg_hndl,
-                                     (void*) &reti);
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_SCAN_OPERATORS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
-  if(ret == MM_SUCCESS)
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*) mm_nw_reg_client_info[i].nw_reg_hndl,
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) &reti, (unsigned int) sizeof(int));
+
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
@@ -852,16 +974,18 @@ mmclient_status_t mmclient_nw_reg_scan_operators
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
 
       mmclient_free_msg_hdr(msg_hdr);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -893,12 +1017,14 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
   mmclient_nw_reg_radio_settings_t *radio_settings
 )
 {
-  int i;
-  int ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !radio_settings)
   {
@@ -943,27 +1069,37 @@ mmclient_status_t mmclient_nw_reg_get_radio_settings
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
-
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                    (void*) radio_settings);
-
-  mmclient_free_msg_hdr(msg_hdr);
-
-  if(ret != MM_SUCCESS)
+  if (!msg_hdr)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
     goto bail;
   }
 
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_GET_RADIO_SETTINGS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) radio_settings,
+                                    (unsigned int) sizeof(mmclient_nw_reg_radio_settings_t));
+
+  mmclient_free_msg_hdr(msg_hdr);
+
+  if(ret != MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    goto bail;
+  }
+
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -972,7 +1108,7 @@ bail:
 ===========================================================================*/
 /*!
 @brief
-  Function to get radio settings
+  Function to set radio settings
 
 @return
   MMCLIENT_SUCCESS
@@ -995,13 +1131,17 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   mmclient_nw_reg_radio_settings_t  *radio_settings
 )
 {
-  int i;
-  int ret, reti = MM_FAILURE;
-  mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t    *msg_hdr = NULL;
-  DBusMessage           *message = NULL;
-  DBusConnection        *conn = NULL;
+  int                                     i = 0;
+  int                                     bytes = 0;
+  int                                     ret = MMCLIENT_MSG_NO_ERR;
+  int                                     reti = MM_FAILURE;
   mmclient_nw_reg_radio_settings_params_t radio_settings_params;
+  mmclient_dbus_state_t                   *dbus_client_state = NULL;
+  mmclient_msg_hdr_t                      *msg_hdr = NULL;
+  DBusMessage                             *message = NULL;
+  DBusConnection                          *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !radio_settings)
   {
@@ -1046,30 +1186,44 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(radio_settings_params.nw_reg_hndl,
-          mm_nw_reg_client_info[i].nw_reg_hndl,
-          MMCLIENT_MAX_NW_REG_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_SET_RADIO_SETTINGS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_nw_reg_radio_settings_params_t);
+
+  bytes = snprintf(radio_settings_params.nw_reg_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   mm_nw_reg_client_info[i].nw_reg_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
+    goto bail;
+  }
+
   memcpy(&(radio_settings_params.radio_settings),
          radio_settings,
          sizeof(mmclient_nw_reg_radio_settings_t));
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) &radio_settings_params,
-                                    (void*) &reti);
+                                    (unsigned int) sizeof(mmclient_nw_reg_radio_settings_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_MED("%s(): Set radio Settings succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -1079,10 +1233,11 @@ mmclient_status_t mmclient_nw_reg_set_radio_settings
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1115,12 +1270,14 @@ mmclient_status_t mmclient_nw_reg_get_network_time
   mmclient_nw_reg_time_t *network_time
 )
 {
-  int i;
-  int ret = MM_FAILURE;
+  int                   i = 0;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nw_reg_hndl || !network_time)
   {
@@ -1165,27 +1322,37 @@ mmclient_status_t mmclient_nw_reg_get_network_time
 
   /* Prepare message reply */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_NW_REG_GET_NETWORK_TIME_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
-
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
-                                    (void*) network_time);
-
-  mmclient_free_msg_hdr(msg_hdr);
-
-  if(ret != MM_SUCCESS)
+  if (!msg_hdr)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
     goto bail;
   }
 
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_NW_REG_GET_NETWORK_TIME_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mm_nw_reg_client_info[i].nad_inst;
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*)(mm_nw_reg_client_info[i].nw_reg_hndl),
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) network_time,
+                                    (unsigned int) sizeof(mmclient_nw_reg_time_t));
+
+  mmclient_free_msg_hdr(msg_hdr);
+
+  if(ret != MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    goto bail;
+  }
+
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1217,10 +1384,12 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
   mmclient_nw_reg_properties_t   nw_reg_properties
 )
 {
-  int i;
+  int i = 0;
 
   MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_properties_hdlr...\n", __func__);
   MMCLIENT_LOG_LOW("%s(): status is %d\n", __func__, nw_reg_properties.status);
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if (nw_reg_hndl == NULL)
   {
@@ -1242,19 +1411,20 @@ mmclient_status_t mmclient_nw_reg_properties_hdlr
 
   if(mm_nw_reg_client_info[i].mmclient_cb_func)
   {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     MMCLIENT_LOG_LOW("%s(): Calling client properties cb function\n", __func__);
     mm_nw_reg_client_info[i].mmclient_cb_func(&nw_reg_properties,
                                                mm_nw_reg_client_info[i].user_data);
+
+    return MMCLIENT_SUCCESS;
   }
   else
   {
     MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg properties ind!\n", __func__);
-    goto bail;
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1287,9 +1457,10 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
   mmclient_nw_reg_scanned_operators_t *scanned_operators
 )
 {
-  int i;
+  int i = 0;
 
   MMCLIENT_LOG_LOW("%s(): In mmclient_nw_reg_scan_operators_hdlr...\n", __func__);
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if (!nw_reg_hndl || !scanned_operators)
   {
@@ -1314,19 +1485,20 @@ mmclient_status_t mmclient_nw_reg_scan_operators_hdlr
 
   if(mm_nw_reg_client_info[i].mmclient_scan_cb_func)
   {
+    MMCLIENT_NW_REG_GLOBAL_UNLOCK();
     MMCLIENT_LOG_MED("%s(): Calling client scan cb function\n", __func__);
     mm_nw_reg_client_info[i].mmclient_scan_cb_func(scanned_operators,
                                                    mm_nw_reg_client_info[i].scan_user_data);
+
+    return MMCLIENT_SUCCESS;
   }
   else
   {
     MMCLIENT_LOG_ERR("%s(): No cb function registered for nw reg scan operators!\n", __func__);
-    goto bail;
   }
 
-  return MMCLIENT_SUCCESS;
-
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1358,11 +1530,13 @@ mmclient_status_t mmclient_attach_get_status
   mmclient_attach_t    *attach_info
 )
 {
-  int                   ret = MM_FAILURE;
+  int                   ret = MMCLIENT_MSG_NO_ERR;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
   DBusConnection        *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nad_hndl)
   {
@@ -1394,27 +1568,37 @@ mmclient_status_t mmclient_attach_get_status
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_ATTACH_GET_STATUS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
-
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
-                                    (void*) nad_hndl,
-                                    (void*) attach_info);
-
-  mmclient_free_msg_hdr(msg_hdr);
-
-  if(ret != MM_SUCCESS)
+  if (!msg_hdr)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
     goto bail;
   }
 
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_ATTACH_GET_STATUS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
+
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
+                                    (void*) nad_hndl,
+                                    MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    (void*) attach_info,
+                                    (unsigned int) sizeof(mmclient_attach_t));
+
+  mmclient_free_msg_hdr(msg_hdr);
+
+  if(ret != MMCLIENT_MSG_NO_ERR)
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    goto bail;
+  }
+
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_SUCCESS;
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
@@ -1446,13 +1630,16 @@ mmclient_status_t mmclient_attach_set_attach
   mmclient_attach_t    attach_info
 )
 {
-  int                           ret = MM_FAILURE;
+  int                           ret = MMCLIENT_MSG_NO_ERR;
   int                           reti = MM_FAILURE;
+  int                           bytes = 0;
   mmclient_attach_info_params_t attach_info_params;
   mmclient_dbus_state_t         *dbus_client_state = NULL;
   mmclient_msg_hdr_t            *msg_hdr = NULL;
   DBusMessage                   *message = NULL;
   DBusConnection                *conn = NULL;
+
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
 
   if(!nad_hndl)
   {
@@ -1484,28 +1671,41 @@ mmclient_status_t mmclient_attach_set_attach
 
   /* Prepare message header */
   msg_hdr = mmclient_get_msg_hdr();
-  msg_hdr->srvc_id = SRVC_ID_NW_REG;
-  msg_hdr->msg_id = MSG_ID_ATTACH_SET_ATTACH_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  if (!msg_hdr)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to get message header!\n", __func__);
+    goto bail;
+  }
 
-  strncpy(attach_info_params.nad_hndl,
-          nad_hndl,
-          MMCLIENT_MAX_NAD_HNDL_LEN);
+  msg_hdr->srvc_id     = SRVC_ID_NW_REG;
+  msg_hdr->msg_id      = MSG_ID_ATTACH_SET_ATTACH_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_attach_info_params_t);
+
+  bytes = snprintf(attach_info_params.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s",
+                   (char*) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(); truncation occurred!\n", __func__);
+    mmclient_free_msg_hdr(msg_hdr);
+    goto bail;
+  }
   attach_info_params.attach_info = attach_info;
 
-  ret = mmclient_dbus_send_msg_sync(conn,
-                                    message,
-                                    msg_hdr,
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) &attach_info_params,
-                                    (void*) &reti);
+                                    (unsigned int) sizeof(mmclient_attach_info_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
   mmclient_free_msg_hdr(msg_hdr);
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
       MMCLIENT_LOG_LOW("%s(): Attach/Detach succeeded!\n", __func__);
+      MMCLIENT_NW_REG_GLOBAL_UNLOCK();
       return MMCLIENT_SUCCESS;
     }
     else
@@ -1515,19 +1715,20 @@ mmclient_status_t mmclient_attach_set_attach
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
   return MMCLIENT_FAILURE;
 }
 
 /*===========================================================================
-  FUNCTION  mmclient_nw_reg_cleanup_state
+  FUNCTION  mmclient_nw_reg_cleanup_state_for_nad_inst
 ===========================================================================*/
 /*!
 @brief
-  Function to cleanup resources
+  Function to cleanup resources tied to the given NAD instance
 
 @return
   MMCLIENT_SUCCESS
@@ -1538,6 +1739,7 @@ void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
 {
   int i = 0;
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up NW REG state for NAD inst [%d]\n",
@@ -1559,6 +1761,7 @@ void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1577,6 +1780,7 @@ int mmclient_nw_reg_cleanup_state(void)
 {
   int i = 0;
 
+  MMCLIENT_NW_REG_GLOBAL_LOCK();
   MMCLIENT_NW_REG_LIST_MUTEX_LOCK();
 
   MMCLIENT_LOG_MED("%s(): cleaning up NW REG state...", __func__);
@@ -1593,6 +1797,7 @@ int mmclient_nw_reg_cleanup_state(void)
   }
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NW_REG_GLOBAL_UNLOCK();
 
   return MM_SUCCESS;
 }

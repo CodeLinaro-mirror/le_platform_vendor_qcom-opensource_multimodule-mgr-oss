@@ -46,10 +46,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                          GLOBAL DECLARATIONS
 ============================================================================*/
 #define MMCLIENT_INVALID_NAD_HNDL    "nad_invalid"
-#define MMCLIENT_MAX_SRVC_HNDL_LEN   25
-#define MMCLIENT_MAX_DATA_HNDL_LEN   25
-#define MMCLIENT_MAX_NW_REG_HNDL_LEN 25
-#define MMCLIENT_MAX_SIM_HNDL_LEN    25
 #define MMCLIENT_INVALID_IP_ADDR     "ipaddr_invalid"
 #define MMCLIENT_INVALID_PROFILE     ((unsigned int)0xFFFFFFFF)
 
@@ -249,15 +245,36 @@ typedef enum
 #define SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND     "mmclient_sys_ind_modem_oos"
 #define SIGNAL_SYS_MODEM_IN_SERVICE_IND         "mmclient_sys_ind_modem_is"
 
-#define MMCLIENT_INVALID_CLIENT_ID  (UINT16_MAX - 1)
-#define MMCLIENT_INVALID_TXN_ID     (UINT32_MAX - 1)
+#define MMCLIENT_INVALID_CLIENT_ID    (UINT16_MAX - 1)
+#define MMCLIENT_INVALID_TXN_ID       (UINT32_MAX - 1)
+#define MMCLIENT_INVALID_PAYLOAD_LEN  (0)
+#define MMCLIENT_MAX_PAYLOAD_LEN      (UINT16_MAX - 1)
 
 #define MMCLIENT_DBUS_DEFAULT_TIMEOUT 50000
 
-#define MMCLIENT_ERR_HEADER_ENCODE  1
-#define MMCLIENT_ERR_MSG_ENCODE     2
-#define MMCLIENT_ERR_MSG_SEND       3
-#define MMCLIENT_ERR_INVALID_PARAMS 4
+typedef enum
+{
+  /* API succeeded */
+  MMCLIENT_MSG_NO_ERR = 0,
+
+  /* Could not allocate memory for internal operations */
+  MMCLIENT_MSG_ERR_LOW_MEMORY = 1,
+
+  /* Invalid parameters were passed */
+  MMCLIENT_MSG_ERR_INVALID_PARAMS = 2,
+
+  /* Failed to encode message */
+  MMCLIENT_MSG_ERR_ENCODE_FAIL = 3,
+
+  /* Failed to decode message */
+  MMCLIENT_MSG_ERR_DECODE_FAIL = 4,
+
+  /* Connection to IPC layer failed */
+  MMCLIENT_MSG_ERR_CONNECTION_FAILURE = 5,
+
+  /* Failed to dispatch message */
+  MMCLIENT_MSG_ERR_MSG_DISPATCH = 6
+} mmclient_msg_err_codes_t;
 
 typedef enum
 {
@@ -276,12 +293,6 @@ typedef enum
 
 typedef enum
 {
-  TYPE_ENCODE,
-  TYPE_DECODE
-} mmclient_enc_type_t;
-
-typedef enum
-{
   TYPE_INVALID = -1,
   TYPE_REQUEST,
   TYPE_RESPONSE,
@@ -291,196 +302,183 @@ typedef enum
 
 typedef uint16_t  mmclient_client_id_t;
 typedef uint32_t  mmclient_txn_id_t;
+typedef uint16_t  mmclient_payload_len_t;
 
 /* Header to encode in each message exchanged between client and server
    Service ID - Service to connect to on Modem Manager
    Message ID - ID of the message
    Client ID - ID of the client requesting for the message
-   Transaction ID - Information to track each message transaction */
+   Transaction ID - Information to track each message transaction
+   NAD inst - The NAD instance on which the request is being made
+   Payload Len - Length of the encoded payload */
 typedef struct
 {
-  mmclient_srvc_id_t    srvc_id;
-  mmclient_msg_id_t     msg_id;
-  mmclient_client_id_t  client_id;
-  mmclient_txn_id_t     txn_id;
+  mmclient_srvc_id_t     srvc_id;
+  mmclient_msg_id_t      msg_id;
+  mmclient_client_id_t   client_id;
+  mmclient_txn_id_t      txn_id;
+  mmclient_nad_inst_t    nad_inst;
+  mmclient_payload_len_t payload_len;
 } mmclient_msg_hdr_t;
 
 /* Callback information */
 typedef struct
 {
-  char                    nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char                    nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nad_ind_info_t ind_info;
 } nad_cb_info_t;
 
 /* Set Nad status params */
 typedef struct
 {
-  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nad_status_t nad_status;
 } mmclient_nad_status_params_t;
 
 typedef struct
 {
-  mmclient_data_call_evt_t          call_evt;
-  unsigned char                    *data_hndl;
-}mmclient_netmgr_cb_cmd_t;
-
-typedef struct
-{
-  char                      *sim_hndl;
-  mmclient_sim_properties_t sim_properties;
-} sim_cb_properties_t;
-
-typedef struct
-{
-  char                        *sim_hndl;
-  mmclient_sim_availability_t sim_availability;
-} sim_cb_availability_t;
-
-typedef struct
-{
-  char                      sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  char                      sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_sim_properties_t sim_properties;
 } sim_cb_properties_params_t;
 
 typedef struct
 {
-  char                         nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  char                         nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nw_reg_properties_t nw_reg_properties;
 } nw_reg_cb_properties_params_t;
 
 typedef struct
 {
-  char                                nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
+  char                                nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nw_reg_scanned_operators_t nw_reg_scanned_operators;
 } nw_reg_cb_scan_operators_params_t;
 
 typedef struct
 {
-  char                        sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
+  char                        sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_sim_availability_t sim_availability;
 } sim_cb_availability_params_t;
 
 /*Data call params send stuct*/
 typedef struct
 {
-  unsigned char            data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
+  unsigned char            data_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_call_params_t   call_params;
-}mmclient_data_call_param_info_t;
+} mmclient_data_call_param_info_t;
 
 /*Data call params cb struct*/
 typedef struct
 {
   mmclient_data_call_evt_t   evt;
-  unsigned char              data_hndl[MMCLIENT_MAX_DATA_HNDL_LEN];
-}mmclient_call_info_param_info_t;
+  unsigned char              data_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_call_info_param_info_t;
 
 typedef struct
 {
-  unsigned char            *nad_hndl;
-  mmclient_profile_id_t     prof_num;
-}mmclient_profile_delete_info_t;
+  unsigned char         nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+  mmclient_profile_id_t prof_num;
+} mmclient_profile_delete_info_t;
 
 /*Profile params container struct*/
 typedef struct
 {
-  unsigned char                 nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
-  mmclient_profile_params_t     prof_param;
-  mmclient_profile_id_t         prof_num;
-}mmclient_prof_param_t;
+  unsigned char              nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+  mmclient_profile_params_t  prof_param;
+  mmclient_profile_id_t      prof_num;
+} mmclient_prof_param_t;
 
 
 /* SIM Register Ind Params */
 typedef struct
 {
   mmclient_sim_properties_validity_mask_t validity_mask;
-  char                                    sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_register_ind_t;
+  char                                    sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_register_ind_t;
 
 typedef struct
 {
   mmclient_sim_enter_pin_info_t  enter_pin_info;
-  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_enter_pin_params_t;
+  char                           sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_enter_pin_params_t;
 
 typedef struct
 {
   mmclient_sim_change_pin_info_t change_pin_info;
-  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_change_pin_params_t;
+  char                           sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_change_pin_params_t;
 
 typedef struct
 {
   mmclient_sim_reset_pin_info_t  reset_pin_info;
-  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_reset_pin_params_t;
+  char                           sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_reset_pin_params_t;
 
 typedef struct
 {
   mmclient_sim_lock_pin_info_t   lock_pin_info;
-  char                           sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_pin_protection_params_t;
+  char                           sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_pin_protection_params_t;
 
 typedef struct
 {
   mmclient_sim_file_info_t      file_info;
   uint16_t                      record;
   uint16_t                      length;
-  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_read_record_params_t;
+  char                          sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_read_record_params_t;
 
 typedef struct
 {
   mmclient_sim_file_info_t      file_info;
   uint16_t                      offset;
   uint16_t                      length;
-  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_read_transparent_params_t;
+  char                          sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_read_transparent_params_t;
 
 typedef struct
 {
   mmclient_sim_file_info_t      file_info;
-  char                          sim_hndl[MMCLIENT_MAX_SIM_HNDL_LEN];
-}mmclient_sim_get_file_attributes_params_t;
+  char                          sim_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_sim_get_file_attributes_params_t;
 
 /* Attach Params */
 typedef struct
 {
   mmclient_attach_t  attach_info;
-  char               nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
-}mmclient_attach_info_params_t;
+  char               nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_attach_info_params_t;
 
 /* NW Reg Register Network Params */
 typedef struct
 {
   mmclient_nw_reg_register_network_info_t register_info;
-  char                                    nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
-}mmclient_nw_reg_register_params_t;
+  char                                    nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_nw_reg_register_params_t;
 
 /* NW Reg Set Radio Settings Params */
 typedef struct
 {
   mmclient_nw_reg_radio_settings_t radio_settings;
-  char                             nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
-}mmclient_nw_reg_radio_settings_params_t;
+  char                             nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_nw_reg_radio_settings_params_t;
 
 /* NW Reg Register Ind Params */
 typedef struct
 {
   mmclient_nw_reg_validity_mask_t validity_mask;
-  char                            nw_reg_hndl[MMCLIENT_MAX_NW_REG_HNDL_LEN];
-}mmclient_nw_reg_register_ind_t;
+  char                            nw_reg_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
+} mmclient_nw_reg_register_ind_t;
 
 /* Data System Status Params */
 typedef struct
 {
-  char                            nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char                            nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_data_sys_reg_options_t reg_options;
 } mmclient_data_sys_req_param_t;
 
 typedef struct
 {
-  char nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_data_sys_status_ind_info_t data_sys_info;
 } mmclient_data_sys_info_param_t;
 
@@ -572,16 +570,19 @@ DBusMessage* mmclient_dbus_get_msg
 /*!
 @brief
   Encodes the message in DBus format
+
+@arg msg_hdr  - Message header
+@arg args     - DBusMessageIter for encoding the message
+@arg data     - Data to encode
+@arg data_len - Length of the payload
 */
 /*==========================================================================*/
 int mmclient_dbus_encode_msg
 (
   mmclient_msg_hdr_t   *msg_hdr,
-  mmclient_enc_type_t  enc_type,
-  DBusMessage          *msg,
   DBusMessageIter      *args,
   void                 *data,
-  DBusError            *err
+  unsigned int         data_len
 );
 
 /*=================================================================================
@@ -590,16 +591,19 @@ int mmclient_dbus_encode_msg
 /*!
 @brief
   Encodes the message in DBus format
+
+@arg msg_hdr  - Message header
+@arg args     - DBusMessageIter for decoding the message
+@arg data     - Data to decode
+@arg data_len - Length of the payload
 */
 /*===============================================================================*/
 int mmclient_dbus_decode_msg
 (
   mmclient_msg_hdr_t   *msg_hdr,
-  mmclient_enc_type_t  enc_type,
-  DBusMessage          *msg,
   DBusMessageIter      *args,
   void                 *data,
-  DBusError            *err
+  unsigned int         data_len
 );
 
 /*=================================================================================
@@ -608,6 +612,12 @@ int mmclient_dbus_decode_msg
 /*!
 @brief
   Send via message via DBus
+
+@arg conn     - DBusConnection reference
+@arg msg      - DBusMessage reference
+@arg hdr      - Message header
+@arg data     - Data to be encoded and sent
+@arg data_len - Length of the payload
 */
 /*===============================================================================*/
 int mmclient_dbus_send_msg
@@ -615,8 +625,8 @@ int mmclient_dbus_send_msg
   DBusConnection       *conn,
   DBusMessage          *msg,
   mmclient_msg_hdr_t   *hdr,
-  mmclient_enc_type_t  enc_type,
-  void                 *data
+  void                 *data,
+  unsigned int         data_len
 );
 
 /*=================================================================================
@@ -625,6 +635,14 @@ int mmclient_dbus_send_msg
 /*!
 @brief
   Send synchronous message via DBus
+
+@arg conn          - DBusConnection reference
+@arg msg           - DBusMessage reference
+@arg hdr           - Message header
+@arg req_data      - Data to be encoded and sent
+@arg req_data_len  - Length of the payload
+@arg resp_data     - Response data
+@arg resp_data_len - Response data length
 */
 /*===============================================================================*/
 int mmclient_dbus_send_msg_sync
@@ -633,7 +651,9 @@ int mmclient_dbus_send_msg_sync
   DBusMessage         *msg,
   mmclient_msg_hdr_t  *hdr,
   void                *req_data,
-  void                *resp_data
+  unsigned int        req_data_len,
+  void                *resp_data,
+  unsigned int        resp_data_len
 );
 
 /*=================================================================================
@@ -642,6 +662,12 @@ int mmclient_dbus_send_msg_sync
 /*!
 @brief
   Send signal/indication/unsolicited messages via DBus
+
+@arg conn     - DBusConnection reference
+@arg msg      - DBusMessage reference
+@arg hdr      - Message header
+@arg data     - Data to be encoded and sent
+@arg data_len - Length of the payload
 */
 /*===============================================================================*/
 int mmclient_dbus_send_signal
@@ -649,7 +675,8 @@ int mmclient_dbus_send_signal
   DBusConnection     *conn,
   DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  void               *data
+  void               *data,
+  unsigned int       data_len
 );
 
 #endif /* _MMCLIENT_MSG_H_ */

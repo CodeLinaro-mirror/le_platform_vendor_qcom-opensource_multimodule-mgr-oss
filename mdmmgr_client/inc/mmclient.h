@@ -43,6 +43,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                              COMMON DEFS
 ============================================================================*/
 #define MMCLIENT_MAX_DBUS_NAME_LEN  (256)
+#define MMCLIENT_MAX_SRVC_HNDL_LEN   25
 #define VAR_UNUSED(X) (void)(X)
 
 typedef enum
@@ -322,7 +323,6 @@ mmclient_status_t mmclient_release_nad_handle
 #define MMCLIENT_MAX_APN_LEN      (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_USERNAME_LEN (MMCLIENT_MAX_STR_LEN)
 #define MMCLIENT_MAX_PASSWORD_LEN (MMCLIENT_MAX_STR_LEN)
-#define MMCLIENT_MAX_NAD_HNDL_LEN 25
 
 #define MMCLIENT_STR_V4_BUF_SIZE     (16)
 #define MMCLIENT_STR_V6_BUF_SIZE     (43)
@@ -903,13 +903,13 @@ typedef struct
 
 typedef struct
 {
-  unsigned char             nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  unsigned char             nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   unsigned int              evt;
 } mmclient_bw_query_t;
 
 typedef struct
 {
-  unsigned char             nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  unsigned char             nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   unsigned int              evt;
   mmclient_bw_ind_info_t    ind_cb;
 }mmclient_bw_ind_container_t;

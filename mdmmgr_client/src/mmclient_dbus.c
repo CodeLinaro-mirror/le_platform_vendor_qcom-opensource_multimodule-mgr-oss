@@ -469,17 +469,14 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_nad_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
   int result = MM_FAILURE;
   nad_cb_info_t nad_ind_info;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
@@ -489,8 +486,8 @@ static int mmclient_handle_nad_indications
   {
   case MSG_ID_NAD_STATUS_CHANGE_IND:
     {
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &nad_ind_info, err))
+      if (MMCLIENT_MSG_NO_ERR != mmclient_dbus_decode_msg(hdr, args, (void*) &nad_ind_info,
+                                                          (unsigned int) sizeof(nad_cb_info_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_NAD_STATUS_CHANGE_IND!\n", __func__);
@@ -527,17 +524,14 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_data_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
-  int result = MM_FAILURE;
-  mmclient_call_info_param_info_t   client_cb;
+  int                             result = MM_FAILURE;
+  mmclient_call_info_param_info_t client_cb;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
@@ -550,8 +544,9 @@ static int mmclient_handle_data_indications
     case MSG_ID_DATA_CALL_INFO_IND:
     {
       MMCLIENT_LOG_LOW("%s(): Handling MSG_ID_DATA_CALL_INFO_IND.\n", __func__);
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &client_cb, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &client_cb,
+                                        (unsigned int) sizeof(mmclient_call_info_param_info_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_DATA_CALL_INFO_IND!\n", __func__);
@@ -588,19 +583,15 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_sim_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
-  int result = MM_FAILURE;
-
+  int                          result = MM_FAILURE;
   sim_cb_availability_params_t sim_availability_params;
   sim_cb_properties_params_t   sim_properties_params;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
@@ -611,15 +602,16 @@ static int mmclient_handle_sim_indications
   case MSG_ID_SIM_AVAILABILITY_IND:
     {
       MMCLIENT_LOG_LOW("%s(): Handling sim availability callback indication!\n", __func__);
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &sim_availability_params, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &sim_availability_params,
+                                        (unsigned int) sizeof(sim_cb_availability_params_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_SIM_AVAILABILITY_IND!\n", __func__);
         goto bail;
       }
 
-      MMCLIENT_LOG_MED("%s(): Decoded params: sim_hndl=%s  sim_availability=%d\n",
+      MMCLIENT_LOG_LOW("%s(): Decoded params: sim_hndl=%s  sim_availability=%d\n",
                        __func__,
                        sim_availability_params.sim_hndl,
                        sim_availability_params.sim_availability);
@@ -637,10 +629,12 @@ static int mmclient_handle_sim_indications
   case MSG_ID_SIM_PROPERTIES_IND:
     {
       MMCLIENT_LOG_LOW("%s(): Handling sim properties callback indication!\n", __func__);
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &sim_properties_params, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &sim_properties_params,
+                                        (unsigned int) sizeof(sim_cb_properties_params_t)))
       {
-        MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
+        MMCLIENT_LOG_ERR("%s(): failed to decode the message"
+                         " for MSG_ID_SIM_PROPERTIES_IND!\n", __func__);
         goto bail;
       }
 
@@ -681,19 +675,15 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_nw_reg_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
-  int result = MM_FAILURE;
-
+  int                               result = MM_FAILURE;
   nw_reg_cb_properties_params_t     nw_reg_properties_params;
   nw_reg_cb_scan_operators_params_t nw_reg_scan_params;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
@@ -704,8 +694,9 @@ static int mmclient_handle_nw_reg_indications
   case MSG_ID_NW_REG_PROPERTIES_IND:
     {
       MMCLIENT_LOG_LOW("%s(): Handling nw reg properties callback indication!\n", __func__);
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &nw_reg_properties_params, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &nw_reg_properties_params,
+                                        (unsigned int) sizeof(nw_reg_cb_properties_params_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_NW_REG_PROPERTIES_IND!\n", __func__);
@@ -731,8 +722,9 @@ static int mmclient_handle_nw_reg_indications
   case MSG_ID_NW_REG_SCAN_OPERATORS_IND:
     {
       MMCLIENT_LOG_LOW("%s(): Handling nw reg scan callback indication!\n", __func__);
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &nw_reg_scan_params, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &nw_reg_scan_params,
+                                        (unsigned int) sizeof(nw_reg_cb_scan_operators_params_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_NW_REG_SCAN_OPERATORS_IND!\n", __func__);
@@ -775,17 +767,14 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_bw_reg_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
-  int result = MM_FAILURE;
+  int                         result = MM_FAILURE;
   mmclient_bw_ind_container_t client_cb;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
@@ -795,8 +784,9 @@ static int mmclient_handle_bw_reg_indications
   {
     case MSG_ID_BANDWIDTH_THROUGHPUT_IND:
     {
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &client_cb, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &client_cb,
+                                        (unsigned int) sizeof(mmclient_bw_ind_container_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_BANDWIDTH_THROUGHPUT_IND!\n", __func__);
@@ -833,24 +823,22 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_mdmmgr_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
   int                     result = MM_FAILURE;
   mmclient_sys_ind_info_t sys_ind_info;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     goto bail;
   }
 
-  if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                             (void*) &sys_ind_info, err))
+  if (MMCLIENT_MSG_NO_ERR
+        != mmclient_dbus_decode_msg(hdr, args, (void*) &sys_ind_info,
+                                    (unsigned int) sizeof(mmclient_sys_ind_info_t)))
   {
     MMCLIENT_LOG_ERR("%s(): failed to decode the message!\n", __func__);
     goto bail;
@@ -919,16 +907,13 @@ bail:
 /*==========================================================================*/
 static int mmclient_handle_dsd_indications
 (
-  DBusConnection     *conn,
-  DBusMessage        *msg,
   mmclient_msg_hdr_t *hdr,
-  DBusMessageIter    *args,
-  DBusError          *err
+  DBusMessageIter    *args
 )
 {
   mmclient_data_sys_info_param_t client_cb;
 
-  if (!conn || !msg || !hdr || !args)
+  if (!hdr || !args)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     return MM_FAILURE;
@@ -938,8 +923,9 @@ static int mmclient_handle_dsd_indications
   {
     case MSG_ID_DATA_SYSTEM_IND:
 
-      if (MM_SUCCESS != mmclient_dbus_decode_msg(hdr, TYPE_DECODE, msg, args,
-                                                 (void*) &client_cb, err))
+      if (MMCLIENT_MSG_NO_ERR
+            != mmclient_dbus_decode_msg(hdr, args, (void*) &client_cb,
+                                        (unsigned int) sizeof(mmclient_data_sys_info_param_t)))
       {
         MMCLIENT_LOG_ERR("%s(): failed to decode the message"
                          " for MSG_ID_DATA_SYSTEM_IND!\n", __func__);
@@ -991,7 +977,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
   if (!conn || !message)
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
-    goto bail;
+    return result;
   }
 
   MMCLIENT_DBUS_LOCK();
@@ -1102,8 +1088,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
     {
     case SRVC_ID_NAD:
       {
-        if (MM_SUCCESS != mmclient_handle_nad_indications(conn, message,
-                                                          signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_nad_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass NAD signal!\n", __func__);
           break;
@@ -1114,8 +1099,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
     case SRVC_ID_DATA_CALL:
       {
-        if (MM_SUCCESS != mmclient_handle_data_indications(conn, message,
-                                                           signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_data_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass DATA signal!\n", __func__);
           break;
@@ -1126,8 +1110,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
     case SRVC_ID_SIM:
       {
-        if (MM_SUCCESS != mmclient_handle_sim_indications(conn, message,
-                                                          signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_sim_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass SIM signal!\n", __func__);
           break;
@@ -1138,8 +1121,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
     case SRVC_ID_NW_REG:
       {
-        if (MM_SUCCESS != mmclient_handle_nw_reg_indications(conn, message,
-                                                             signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_nw_reg_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass Nw Reg signal!\n", __func__);
           break;
@@ -1150,8 +1132,7 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
     case SRVC_ID_BW_REG:
       { 
-        if (MM_SUCCESS != mmclient_handle_bw_reg_indications(conn, message,
-                                                             signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_bw_reg_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass BW signal!\n", __func__);
           break;
@@ -1160,22 +1141,9 @@ static DBusHandlerResult mmclient_dbus_msg_filter
 
       break; /* case SRVC_ID_BW_REG */
 
-    case SRVC_ID_MDMMGR:
-      {
-        if (MM_SUCCESS != mmclient_handle_mdmmgr_indications(conn, message, signal_hdr,
-                                                             &signal_iter, &err))
-        {
-          MMCLIENT_LOG_ERR("%s(): failed to process sys signal!\n", __func__);
-          break;
-        }
-      }
-
-      break; /* SRVC_ID_MDMMGR */
-
     case SRVC_ID_DATA_SYSTEM:
       {
-        if (MM_SUCCESS != mmclient_handle_dsd_indications(conn, message,
-                                                          signal_hdr, &signal_iter, &err))
+        if (MM_SUCCESS != mmclient_handle_dsd_indications(signal_hdr, &signal_iter))
         {
           MMCLIENT_LOG_ERR("%s(): failed to pass DSD signal!\n", __func__);
           break;
@@ -1184,6 +1152,17 @@ static DBusHandlerResult mmclient_dbus_msg_filter
       }
 
       break; /* case SRVC_ID_DATA_SYSTEM */
+
+    case SRVC_ID_MDMMGR:
+      {
+        if (MM_SUCCESS != mmclient_handle_mdmmgr_indications(signal_hdr, &signal_iter))
+        {
+          MMCLIENT_LOG_ERR("%s(): failed to process sys signal!\n", __func__);
+          break;
+        }
+      }
+
+      break; /* SRVC_ID_MDMMGR */
     }
 
     dbus_error_free(&err);
@@ -1368,8 +1347,6 @@ static int mmclient_dbus_process_watches(DBusConnection *conn)
      to the read_fds set To gracefully terminate the signal thread the main
      thread will write one byte to this pipe fd which will unblock select
      and we can exit the function */
-  MMCLIENT_LOG_LOW("%s(): adding reader end of pipe fd [%d]\n",
-                   __func__, signal_thrd_fd[0]);
   FD_SET(signal_thrd_fd[0], &read_fds);
 
   if (max_fd <= signal_thrd_fd[0])
@@ -1772,11 +1749,12 @@ mmclient_dbus_state_t* mmclient_get_connection_state(void)
 int mmclient_dbus_init(void)
 {
   int rc = MM_FAILURE;
-  int reti;
+  int reti = 0;
   pid_t proc_pid;
-  char proc_name[MAX_PROC_NAMELEN];
-  char client_dbus_name[MMCLIENT_MAX_DBUS_STR_LEN];
+  char proc_name[MAX_PROC_NAMELEN] = "";
+  char client_dbus_name[MMCLIENT_MAX_DBUS_STR_LEN] = "";
   size_t bytes = 0;
+  int    cpy_bytes = 0;
   DBusError error;
 
   conn_state = (mmclient_dbus_state_t*) malloc(sizeof(mmclient_dbus_state_t));
@@ -1801,8 +1779,8 @@ int mmclient_dbus_init(void)
   MMCLIENT_LOG_LOW("%s(): obtained connection reference to DBus session [%p]\n",
                    __func__, (void*) conn_state->conn);
 
-  memset(proc_name, 0, sizeof(proc_name));
-  memset(client_dbus_name, 0, sizeof(client_dbus_name));
+  memset(proc_name, 0, MAX_PROC_NAMELEN);
+  memset(client_dbus_name, 0, MMCLIENT_MAX_DBUS_STR_LEN);
 
   proc_pid = getpid();
   mmclient_util_get_proc_name(proc_pid, proc_name, MAX_PROC_NAMELEN);
@@ -1826,8 +1804,21 @@ int mmclient_dbus_init(void)
     goto bail;
   }
 
-  strncpy(conn_state->conn_name, client_dbus_name, MMCLIENT_MAX_DBUS_STR_LEN);
-  strncpy(conn_state->path, MMCLIENT_DBUS_OBJECT_PATH, MMCLIENT_MAX_DBUS_STR_LEN);
+  cpy_bytes = snprintf(conn_state->conn_name, MMCLIENT_MAX_DBUS_STR_LEN, "%s", client_dbus_name);
+  if (cpy_bytes >= MMCLIENT_MAX_DBUS_STR_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
+  cpy_bytes = snprintf(conn_state->path, MMCLIENT_MAX_DBUS_STR_LEN, "%s",
+                       MMCLIENT_DBUS_OBJECT_PATH);
+  if (cpy_bytes >= MMCLIENT_MAX_DBUS_STR_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   conn_state->connection_status = STATE_CONNECTED;
 
   MMCLIENT_LOG_LOW("%s(): obtained unique name [%s] for connection [%p]\n",
@@ -1908,6 +1899,9 @@ int mmclient_dbus_deinit()
     }
 
     pthread_join(signal_thread, NULL);
+
+    close(signal_thrd_fd[0]);
+    close(signal_thrd_fd[1]);
   }
 
   dbus_inited = FALSE;

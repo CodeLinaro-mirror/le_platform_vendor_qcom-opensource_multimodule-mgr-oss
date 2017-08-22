@@ -114,6 +114,7 @@ int mmclient_util_get_proc_name
   int      rc = MM_FAILURE;
   int      fd = -1;
   int      trunc = 0;
+  int      bytes = 0;
   char     proc_entry[MAX_PROC_NAMELEN];
   char     temp[MAX_PROC_NAMELEN];
   ssize_t  num_read;
@@ -154,11 +155,19 @@ int mmclient_util_get_proc_name
   p = strrchr(temp, '/');
   if (NULL == p)
   {
-    strncpy(name, temp, (size_t) namelen);
+    bytes = snprintf(name, namelen, "%s", temp);
+    if (bytes >= namelen)
+    {
+      MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    }
   }
   else
   {
-    strncpy(name, p + 1, (size_t) namelen);
+    bytes = snprintf(name, namelen, "%s", (p + 1));
+    if (bytes >= namelen)
+    {
+      MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    }
   }
 
   rc = MM_SUCCESS;

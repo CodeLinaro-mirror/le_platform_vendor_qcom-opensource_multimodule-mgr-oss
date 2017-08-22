@@ -48,7 +48,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 struct nad_info_t
 {
-  char                   nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  char                   nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   mmclient_nad_inst_t    nad_inst;
   mmclient_nad_cb_info_t *cb_info;
   struct nad_info_t      *next;
@@ -90,6 +90,16 @@ pthread_mutex_t clnt_nad_list_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking nad list mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_nad_list_mtx);
 
+pthread_mutex_t mmclient_nad_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+#define MMCLIENT_NAD_GLOBAL_LOCK()                                  \
+  MMCLIENT_LOG_LOW("%s(): locking nad global mutex\n", __func__);   \
+  pthread_mutex_lock(&mmclient_nad_global_mutex);
+
+#define MMCLIENT_NAD_GLOBAL_UNLOCK()                                \
+  MMCLIENT_LOG_LOW("%s(): unlocking nad global mutex\n", __func__); \
+  pthread_mutex_unlock(&mmclient_nad_global_mutex);
+
 /*=================================================================================
   FUNCTION: mmclient_alloc_nad_info
 =================================================================================*/
@@ -116,7 +126,8 @@ static struct nad_info_t* mmclient_alloc_nad_info
   mmclient_nad_cb_info_t *cb_info
 )
 {
-  int rc = MMCLIENT_FAILURE;
+  int    bytes = 0;
+  int    rc = MMCLIENT_FAILURE;
   struct nad_info_t *nad_entry = NULL;
 
   MMCLIENT_NAD_LIST_MUTEX_LOCK();
@@ -145,7 +156,15 @@ static struct nad_info_t* mmclient_alloc_nad_info
   memset(nad_entry, 0, sizeof(struct nad_info_t));
 
   nad_entry->nad_inst = nad_inst;
-  strncpy(nad_entry->nad_hndl, nad_hndl, MMCLIENT_MAX_NAD_HNDL_LEN);
+  bytes = snprintf(nad_entry->nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): truncation occured while copying data!\n", __func__);
+    free(nad_entry);
+    nad_entry = NULL;
+    goto bail;
+  }
+
   nad_entry->cb_info = cb_info;
 
   /* Insert node into the head of the list */
@@ -353,12 +372,12 @@ bail:
 /*=========================================================================*/
 mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
 {
-  int reti = MM_FAILURE;
-  mmclient_status_t rc = MMCLIENT_FAILURE;
+  int                   reti = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t     rc = MMCLIENT_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
-  mmclient_msg_hdr_t *msg_hdr = NULL;
-  DBusConnection *conn = NULL;
-  DBusMessage *message = NULL;
+  mmclient_msg_hdr_t    *msg_hdr = NULL;
+  DBusConnection        *conn = NULL;
+  DBusMessage           *message = NULL;
 
   if (!num_nads)
   {
@@ -385,16 +404,19 @@ mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ;
-  msg_hdr->client_id = mmclient_get_client_id();
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_GET_NUM_NAD_INSTANCES_REQ;
+  msg_hdr->client_id   = mmclient_get_client_id();
+  msg_hdr->nad_inst    = MMCLIENT_NAD_INSTANCE_0;
+  msg_hdr->payload_len = MMCLIENT_MAX_DBUS_NAME_LEN;
 
   /* Send message */
   reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) dbus_client_state->conn_name,
-                                     (void*) num_nads);
-  if (MM_SUCCESS != reti)
+                                     MMCLIENT_MAX_DBUS_NAME_LEN, (void*) num_nads,
+                                     (unsigned int) sizeof(uint32_t));
+  if (MMCLIENT_MSG_NO_ERR != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, reti);
     goto bail;
   }
 
@@ -402,7 +424,7 @@ mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads)
   dbus_client_state->client_id = mmclient_get_client_id();
 
   rc = MMCLIENT_SUCCESS;
- 
+
 bail:
   if (MMCLIENT_SUCCESS != rc)
   {
@@ -441,13 +463,15 @@ mmclient_hndl_t mmclient_get_nad_handle
   mmclient_nad_cb_info_t *cb_info
 )
 {
-  int                   reti = MM_FAILURE;
-  char                  nad_hndl[MMCLIENT_MAX_NAD_HNDL_LEN];
+  int                   reti = MMCLIENT_MSG_NO_ERR;
+  char                  nad_hndl[MMCLIENT_MAX_SRVC_HNDL_LEN];
   struct nad_info_t*    nad_entry = NULL;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusConnection        *conn = NULL;
   DBusMessage           *message = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!cb_info)
   {
@@ -474,16 +498,19 @@ mmclient_hndl_t mmclient_get_nad_handle
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_GET_NAD_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_GET_NAD_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = nad_inst;
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_nad_inst_t);
 
   /* Send the message */
-  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
-                                   (void *) &nad_inst, (void *) nad_hndl);
-  if (MM_SUCCESS != reti)
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void *) &nad_inst,
+                                     (unsigned int) sizeof(mmclient_nad_inst_t),
+                                     (void *) nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN);
+  if (MMCLIENT_MSG_NO_ERR != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, reti);
     goto bail;
   }
 
@@ -505,8 +532,9 @@ mmclient_hndl_t mmclient_get_nad_handle
   reti = MM_SUCCESS;
 
 bail:
-
   mmclient_free_msg_hdr(msg_hdr);
+
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
 
   if (MM_SUCCESS == reti)
   {
@@ -544,12 +572,14 @@ mmclient_status_t mmclient_get_nad_status
   mmclient_nad_status_t *nad_status
 )
 {
-  int                    reti = MM_FAILURE;
+  int                    reti = MMCLIENT_MSG_NO_ERR;
   mmclient_status_t      rc = MMCLIENT_FAILURE;
-  mmclient_msg_hdr_t     *msg_hdr  = NULL;
-  DBusConnection         *conn     = NULL;
-  DBusMessage            *message  = NULL;
+  mmclient_msg_hdr_t     *msg_hdr = NULL;
+  DBusConnection         *conn = NULL;
+  DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl || !nad_status)
   {
@@ -582,17 +612,20 @@ mmclient_status_t mmclient_get_nad_status
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_GET_NAD_STATUS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_GET_NAD_STATUS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
   /* Send the message */
-  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
-                                   (void *) nad_hndl, (void *) nad_status);
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void *) nad_hndl,
+                                     MMCLIENT_MAX_SRVC_HNDL_LEN, (void *) nad_status,
+                                     (unsigned int) sizeof(mmclient_nad_status_t));
 
-  if (MM_SUCCESS != reti)
+  if (MMCLIENT_MSG_NO_ERR != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, reti);
     goto bail;
   }
 
@@ -609,6 +642,7 @@ mmclient_status_t mmclient_get_nad_status
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -640,13 +674,17 @@ mmclient_status_t mmclient_set_nad_status
   mmclient_nad_status_t nad_status
 )
 {
-  int                          ret, reti = MM_FAILURE;
+  int                          ret = MMCLIENT_MSG_NO_ERR;
+  int                          reti = MM_FAILURE;
+  int                          bytes = 0;
   mmclient_status_t            rc = MMCLIENT_FAILURE;
-  mmclient_msg_hdr_t           *msg_hdr  = NULL;
-  DBusConnection               *conn     = NULL;
-  DBusMessage                  *message  = NULL;
+  mmclient_msg_hdr_t           *msg_hdr = NULL;
+  DBusConnection               *conn = NULL;
+  DBusMessage                  *message = NULL;
   mmclient_dbus_state_t        *dbus_client_state = NULL;
   mmclient_nad_status_params_t nad_status_params;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl)
   {
@@ -690,26 +728,30 @@ mmclient_status_t mmclient_set_nad_status
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_SET_NAD_STATUS_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_SET_NAD_STATUS_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = (unsigned int) sizeof(mmclient_nad_status_params_t);
 
-  strncpy(nad_status_params.nad_hndl,
-          nad_hndl,
-          MMCLIENT_MAX_NAD_HNDL_LEN);
+  bytes = snprintf(nad_status_params.nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN, "%s", (char*) nad_hndl);
+  if (bytes >= MMCLIENT_MAX_SRVC_HNDL_LEN)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to copy data, truncation occurred!\n", __func__);
+    goto bail;
+  }
+
   nad_status_params.nad_status = nad_status;
 
-  ret = mmclient_dbus_send_msg_sync( conn,
-                                     message,
-                                     msg_hdr,
-                                     (void*)&nad_status_params,
-                                     (void*)&reti );
+  ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &nad_status_params,
+                                    (unsigned int) sizeof(mmclient_nad_status_params_t),
+                                    (void*) &reti, (unsigned int) sizeof(int));
 
-  if(ret == MM_SUCCESS)
+  if(ret == MMCLIENT_MSG_NO_ERR)
   {
     if(reti == MM_SUCCESS)
     {
-      MMCLIENT_LOG_MED("%s(): Set nad status request succeeded - status=%d\n",
+      MMCLIENT_LOG_LOW("%s(): Set nad status request succeeded - status=%d\n",
                        __func__, nad_status);
       rc = MMCLIENT_SUCCESS;
     }
@@ -720,11 +762,12 @@ mmclient_status_t mmclient_set_nad_status
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -756,12 +799,14 @@ mmclient_status_t mmclient_get_nad_device_info
   mmclient_nad_device_info_t *device_info
 )
 {
-  int                    reti = MM_FAILURE;
+  int                    reti = MMCLIENT_MSG_NO_ERR;
   mmclient_status_t      rc = MMCLIENT_FAILURE;
-  mmclient_msg_hdr_t     *msg_hdr  = NULL;
-  DBusConnection         *conn     = NULL;
-  DBusMessage            *message  = NULL;
+  mmclient_msg_hdr_t     *msg_hdr = NULL;
+  DBusConnection         *conn = NULL;
+  DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl || !device_info)
   {
@@ -794,18 +839,21 @@ mmclient_status_t mmclient_get_nad_device_info
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_GET_NAD_DEVICE_INFO_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
   device_info->validity_mask = 0;
   /* Send the message */
-  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
-                                   (void *) nad_hndl, (void *) device_info);
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void *) nad_hndl,
+                                     MMCLIENT_MAX_SRVC_HNDL_LEN, (void *) device_info,
+                                     (unsigned int) sizeof(mmclient_nad_device_info_t));
 
-  if (MM_SUCCESS != reti)
+  if (MMCLIENT_MSG_NO_ERR != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed! [%d]\n", __func__, reti);
     goto bail;
   }
 
@@ -828,6 +876,7 @@ mmclient_status_t mmclient_get_nad_device_info
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
@@ -857,12 +906,14 @@ mmclient_status_t mmclient_release_nad_handle
   mmclient_nad_hndl_t nad_hndl
 )
 {
-  int                    reti = MM_FAILURE;
+  int                    reti = MMCLIENT_MSG_NO_ERR;
   mmclient_status_t      rc = MMCLIENT_FAILURE;
-  mmclient_msg_hdr_t     *msg_hdr  = NULL;
-  DBusConnection         *conn     = NULL;
-  DBusMessage            *message  = NULL;
+  mmclient_msg_hdr_t     *msg_hdr = NULL;
+  DBusConnection         *conn = NULL;
+  DBusMessage            *message = NULL;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_hndl)
   {
@@ -897,16 +948,20 @@ mmclient_status_t mmclient_release_nad_handle
     goto bail;
   }
 
-  msg_hdr->srvc_id = SRVC_ID_NAD;
-  msg_hdr->msg_id = MSG_ID_NAD_RELEASE_NAD_HNDL_REQ;
-  msg_hdr->client_id = dbus_client_state->client_id;
+  msg_hdr->srvc_id     = SRVC_ID_NAD;
+  msg_hdr->msg_id      = MSG_ID_NAD_RELEASE_NAD_HNDL_REQ;
+  msg_hdr->client_id   = dbus_client_state->client_id;
+  msg_hdr->nad_inst    = mmclient_get_nad_inst_for_nad_hndl(nad_hndl);
+  msg_hdr->payload_len = MMCLIENT_MAX_SRVC_HNDL_LEN;
 
   /* Send the message */
-  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, nad_hndl, (void*) &rc);
+  reti = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) nad_hndl,
+                                     MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) &rc,
+                                     (unsigned int) sizeof(int));
 
-  if (MM_SUCCESS != reti)
+  if (MMCLIENT_MSG_NO_ERR != reti)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, reti);
     goto bail;
   }
 
@@ -928,11 +983,12 @@ mmclient_status_t mmclient_release_nad_handle
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return rc;
 }
 
 /*===========================================================================
-  FUNCTION  mmclient_prcess_nad_callback
+  FUNCTION  mmclient_process_nad_callback
 ===========================================================================*/
 /*!
 @brief
@@ -957,8 +1013,9 @@ mmclient_status_t mmclient_process_nad_callback
   nad_cb_info_t *nad_ind
 )
 {
-  mmclient_status_t rc = MMCLIENT_FAILURE;
   struct nad_info_t *nad_info = NULL;
+
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   if (!nad_ind)
   {
@@ -976,13 +1033,19 @@ mmclient_status_t mmclient_process_nad_callback
   /* Call the registered callback function */
   if (nad_info->cb_info && nad_info->cb_info->cb)
   {
+    MMCLIENT_NAD_GLOBAL_UNLOCK();
     nad_info->cb_info->cb(&nad_ind->ind_info, nad_info->cb_info->userdata);
+
+    return MMCLIENT_SUCCESS;
+  }
+  else
+  {
+    MMCLIENT_LOG_ERR("%s(): Client registered callback is invalid!\n", __func__);
   }
 
-  rc = MMCLIENT_SUCCESS;
-
 bail:
-  return rc;
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
+  return MMCLIENT_FAILURE;
 }
 
 /*============================================================================
@@ -1002,6 +1065,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   struct nad_info_t *curr = NULL;
   struct nad_info_t *prev = NULL;
 
+  MMCLIENT_NAD_GLOBAL_LOCK();
   MMCLIENT_NAD_LIST_MUTEX_LOCK();
 
   if (MMCLIENT_NAD_INSTANCE_INVALID == nad_inst || list_size == 0)
@@ -1009,6 +1073,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
     /* NAD instance is invalid or list does not have any entries
        Nothing to be done */
     MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+    MMCLIENT_NAD_GLOBAL_UNLOCK();
     return;
   }
 
@@ -1043,6 +1108,7 @@ void mmclient_nad_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst)
   }
 
   MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
 }
 
 /*===========================================================================
@@ -1063,7 +1129,7 @@ int mmclient_nad_cleanup_state(void)
   struct nad_info_t* curr_node = NULL;
   struct nad_info_t* next_node = NULL;
 
-  MMCLIENT_LOG_MED("%s(): cleaning up NAD state...", __func__);
+  MMCLIENT_NAD_GLOBAL_LOCK();
 
   curr_node = nad_info_list;
   while (curr_node != NULL)
@@ -1079,6 +1145,7 @@ int mmclient_nad_cleanup_state(void)
   nad_info_list = NULL;
   list_size = 0;
 
+  MMCLIENT_NAD_GLOBAL_UNLOCK();
   return MM_SUCCESS;
 }
 
