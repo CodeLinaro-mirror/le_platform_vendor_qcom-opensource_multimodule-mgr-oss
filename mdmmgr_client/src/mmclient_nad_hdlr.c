@@ -100,6 +100,11 @@ pthread_mutex_t mmclient_nad_global_mutex = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking nad global mutex\n", __func__); \
   pthread_mutex_unlock(&mmclient_nad_global_mutex);
 
+extern void mmclient_bandwidth_cleanup_state_for_nad_hndl
+(
+  mmclient_nad_hndl_t nad_hndl
+);
+
 /*=================================================================================
   FUNCTION: mmclient_alloc_nad_info
 =================================================================================*/
@@ -970,6 +975,12 @@ mmclient_status_t mmclient_release_nad_handle
     MMCLIENT_LOG_ERR("%s(): NAD release failed!\n", __func__);
     goto bail;
   }
+
+  /* Clean up handles for services that do not have there own handle, but
+     instead use the nad handle*/
+  mmclient_bandwidth_cleanup_state_for_nad_hndl(nad_hndl);
+  /* Todo:
+  mmclient_dsd_cleanup_state_for_nad_hndl(nad_hndl); */
 
   /* Release the NAD reference from list */
   rc = mmclient_dealloc_nad_info(nad_hndl);
