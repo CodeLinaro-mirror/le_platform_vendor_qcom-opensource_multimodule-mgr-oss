@@ -595,6 +595,79 @@ void mmclient_bandwidth_cleanup_state_for_nad_inst
 }
 
 /*============================================================================
+  FUNCTION  mmclient_bandwidth_cleanup_state_for_nad_hndl
+============================================================================*/
+/*!
+  @brief
+    Cleanup references related to the provided NAD handle
+*/
+/*==========================================================================*/
+void mmclient_bandwidth_cleanup_state_for_nad_hndl
+(
+  mmclient_nad_hndl_t nad_hndl
+)
+{
+  struct mmclient_bw_info_t *curr = NULL;
+  struct mmclient_bw_info_t *prev = NULL;
+  uint8_t found = FALSE;
+
+  MMCLIENT_BW_GLOBAL_LOCK();
+  MMCLIENT_BW_LIST_MUTEX_LOCK();
+
+  if ((NULL == nad_hndl) || (list_size == 0))
+  {
+    /* list does not have any entries
+       Nothing to be done */
+    MMCLIENT_LOG_LOW("%s(): Invalid nad_hndl or list size is 0 already\n",
+                     __func__);
+    MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+    MMCLIENT_BW_GLOBAL_UNLOCK();
+    return;
+  }
+
+  curr = bw_hndl_list;
+
+  while (curr != NULL)
+  {
+    if (!strncmp(curr->nad_hndl, (char*) nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN))
+    {
+      MMCLIENT_LOG_LOW("%s(): releasing BW information for NAD handle [%s]\n",
+                       __func__, curr->nad_hndl);
+      if (curr == bw_hndl_list)
+      {
+        bw_hndl_list = curr->next;
+        list_size--;
+        free(curr);
+        curr = bw_hndl_list;
+      }
+      else
+      {
+        prev->next = curr->next;
+        list_size--;
+        free(curr);
+        curr = prev->next;
+      }
+
+      found = TRUE;
+    }
+    else
+    {
+      prev = curr;
+      curr = curr->next;
+    }
+  }
+
+  if (!found)
+  {
+    MMCLIENT_LOG_LOW("%s(): did not find matching BW information for NAD handle [%s]\n",
+                     __func__, (char*) nad_hndl);
+  }
+
+  MMCLIENT_BW_LIST_MUTEX_UNLOCK();
+  MMCLIENT_BW_GLOBAL_UNLOCK();
+}
+
+/*============================================================================
   FUNCTION  mmclient_bandwidth_cleanup_state
 ============================================================================*/
   /*!
