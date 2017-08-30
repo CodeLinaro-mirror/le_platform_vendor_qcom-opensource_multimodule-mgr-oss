@@ -203,6 +203,12 @@ static int mmclient_release_dsd_hndl
     }
   }
 
+  if (list_size == 0)
+  {
+    mmclient_dbus_unregister_signals((mmclient_signal_mask_t)
+                                     SIGNAL_DATA_SYSTEM_IND_MASK);
+  }
+
   MMCLIENT_DSD_LIST_MUTEX_UNLOCK();
   return MM_SUCCESS;
 }
@@ -453,6 +459,14 @@ mmclient_status_t mmclient_register_data_sys_status_ind
   }
   else
   {
+    /* Register for dbus dsd signals if list size is zero */
+    if ((list_size == 0) &&
+        (MM_SUCCESS != mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                                      SIGNAL_DATA_SYSTEM_IND_MASK)))
+    {
+      goto bail;
+    }
+
     /* Update existing handle or allocate a new one */
     dsd_hndl_entry = mmclient_lookup_dsd_hndl((char *)nad_hndl);
     if (dsd_hndl_entry != NULL)

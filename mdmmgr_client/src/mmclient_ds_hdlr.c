@@ -252,6 +252,8 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
       {
         MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
         MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+        /* Todo: if we go to bail here, we have a srvc handle allocated on the server with
+           no way to remove it */
         goto bail;
       }
 
@@ -262,6 +264,15 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
       mm_ds_client_info[i].nad_inst         = mmclient_get_nad_inst_for_nad_hndl(nh);
 
       MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+
+      if (MM_SUCCESS !=
+          mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                         SIGNAL_DATA_CALL_INFO_IND_MASK))
+      {
+        /* Todo: if we go to bail here, we have a srvc handle allocated on the server with
+           no way to remove it */
+        goto bail;
+      }
 
       MMCLIENT_LOG_MED("%s(): Returning store handle %p for Data handle %s index %d!\n",
                        __func__, mm_ds_client_info[i].st_hndl, mm_ds_client_info[i].data_hndl, i);
@@ -370,6 +381,23 @@ mmclient_status_t mmclient_data_release_srvc_hndl
       mm_ds_client_info[i].nad_inst         = MMCLIENT_NAD_INSTANCE_INVALID;
 
       MMCLIENT_DS_LIST_MUTEX_UNLOCK();
+
+      for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
+      {
+        if(mm_ds_client_info[i].valid)
+        {
+          break;
+        }
+      }
+
+      if(i == MMCLIENT_MAX_DATA_CLIENT)
+      {
+        /* All data handles are invalid - we can unregister for DBus data signals */
+        MMCLIENT_LOG_LOW("%s(): All data handles are invalid, "
+                         "unregister for data signals\n", __func__);
+        mmclient_dbus_unregister_signals((mmclient_signal_mask_t)
+                                         (SIGNAL_DATA_CALL_INFO_IND_MASK));
+      }
 
       mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_DS_GLOBAL_UNLOCK();

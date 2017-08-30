@@ -208,6 +208,15 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
     MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
 
+    /* Register for dbus sim avail signals */
+    if (MM_SUCCESS !=
+        mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                       SIGNAL_SIM_AVAILABILITY_IND_MASK))
+    {
+      /* goto bail; Since this is deprecated, dont fail to return service handle if this happens to fail
+      client should be using the mmclient_sim_register_ind anyways */
+    }
+
     MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
                      __func__,
                      mm_sim_client_info[i].st_hndl,
@@ -336,6 +345,24 @@ mmclient_status_t mmclient_sim_release_srvc_hndl
   mm_sim_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
 
   MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+
+  for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
+  {
+    if(mm_sim_client_info[i].valid)
+    {
+      break;
+    }
+  }
+
+  if(i == MMCLIENT_MAX_SIM_CLIENT)
+  {
+    /* All sim handles are invalid - we can unregister for DBus sim signals */
+    MMCLIENT_LOG_LOW("%s(): All sim handles are invalid, "
+                     "unregister for sim signals\n", __func__);
+    mmclient_dbus_unregister_signals((mmclient_signal_mask_t)
+                                     (SIGNAL_SIM_AVAILABILITY_IND_MASK |
+                                      SIGNAL_SIM_PROPERTIES_IND_MASK));
+  }
 
   mmclient_free_msg_hdr(msg_hdr);
 
@@ -1139,6 +1166,15 @@ mmclient_status_t mmclient_sim_register_ind
       mm_sim_client_info[i].user_data = user_data;
 
       MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
+
+      /* Register for dbus sim properties signals */
+      if (MM_SUCCESS !=
+          mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                         SIGNAL_SIM_PROPERTIES_IND_MASK))
+      {
+        goto bail;
+      }
+
 
       mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_SIM_GLOBAL_UNLOCK();

@@ -394,10 +394,15 @@ mmclient_status_t mmclient_bandwidth_register_ind
                      __func__, (char *)nad_hndl);
     goto bail;
   }
-  else
+
+  MMCLIENT_LOG_MED("%s(): BW ind registration succeeded for Nad handle %s!\n",
+                   __func__, (char *)nad_hndl);
+
+  if ((list_size == 0) &&
+      (MM_SUCCESS != mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                                    SIGNAL_BW_IND_MASK)))
   {
-    MMCLIENT_LOG_MED("%s(): BW ind registration succeeded for Nad handle %s!\n",
-                     __func__, (char *)nad_hndl);
+    goto bail;
   }
 
   rc = mmclient_alloc_bw_hndl((char *)nad_hndl, bw_cb->cb, bw_cb->user_data);
@@ -661,6 +666,12 @@ void mmclient_bandwidth_cleanup_state_for_nad_hndl
   {
     MMCLIENT_LOG_LOW("%s(): did not find matching BW information for NAD handle [%s]\n",
                      __func__, (char*) nad_hndl);
+  }
+
+  if (list_size == 0)
+  {
+    /* Unregister for bw signals on dbus if there are no bw handles*/
+    mmclient_dbus_unregister_signals((mmclient_signal_mask_t) SIGNAL_BW_IND_MASK);
   }
 
   MMCLIENT_BW_LIST_MUTEX_UNLOCK();

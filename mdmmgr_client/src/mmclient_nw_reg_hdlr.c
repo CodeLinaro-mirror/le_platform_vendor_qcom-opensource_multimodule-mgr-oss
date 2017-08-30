@@ -334,6 +334,24 @@ mmclient_status_t mmclient_nw_reg_release_srvc_hndl
   mm_nw_reg_client_info[i].nad_inst = MMCLIENT_NAD_INSTANCE_INVALID;
 
   MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+
+  for(i = 0 ; i < MMCLIENT_MAX_NW_REG_CLIENT ; i++)
+  {
+    if(mm_nw_reg_client_info[i].valid)
+    {
+      break;
+    }
+  }
+
+  if(i == MMCLIENT_MAX_NW_REG_CLIENT)
+  {
+    /* All sim handles are invalid - we can unregister for DBus nw reg signals */
+    MMCLIENT_LOG_LOW("%s(): All nw_reg handles are invalid, "
+                     "unregister for nw_reg signals\n", __func__);
+    mmclient_dbus_unregister_signals((mmclient_signal_mask_t)
+                                     (SIGNAL_NW_REG_PROPERTIES_IND_MASK |
+                                      SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK));
+  }
  
   mmclient_free_msg_hdr(msg_hdr);
 
@@ -477,6 +495,14 @@ mmclient_status_t mmclient_nw_reg_properties_register_ind
       mm_nw_reg_client_info[i].user_data = user_data;
 
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+
+      /* Register for dbus nw reg property signals */
+      if (MM_SUCCESS !=
+          mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                         SIGNAL_NW_REG_PROPERTIES_IND_MASK))
+      {
+        goto bail;
+      }
 
       mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_NW_REG_GLOBAL_UNLOCK();
@@ -972,6 +998,14 @@ mmclient_status_t mmclient_nw_reg_scan_operators
       mm_nw_reg_client_info[i].scan_user_data = user_data;
 
       MMCLIENT_NW_REG_LIST_MUTEX_UNLOCK();
+
+      /* Register for dbus nw reg scan signals */
+      if (MM_SUCCESS !=
+          mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                         SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK))
+      {
+        goto bail;
+      }
 
       mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_NW_REG_GLOBAL_UNLOCK();

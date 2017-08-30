@@ -252,6 +252,22 @@ typedef enum
 
 #define MMCLIENT_DBUS_DEFAULT_TIMEOUT 50000
 
+typedef uint32_t mmclient_signal_mask_t;
+
+#define SIGNAL_NAME_OWNER_CHANGED_MASK            0x1
+#define SIGNAL_SYS_SERVER_DOWN_IND_MASK           0x2
+#define SIGNAL_SYS_SERVER_READY_IND_MASK          0x4
+#define SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK  0x8
+#define SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK      0x10
+#define SIGNAL_NAD_STATUS_CHANGE_IND_MASK         0x20
+#define SIGNAL_DATA_CALL_INFO_IND_MASK            0x40
+#define SIGNAL_SIM_AVAILABILITY_IND_MASK          0x80   /* Deprecated */
+#define SIGNAL_SIM_PROPERTIES_IND_MASK            0x100
+#define SIGNAL_NW_REG_PROPERTIES_IND_MASK         0x200
+#define SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK     0x400
+#define SIGNAL_BW_IND_MASK                        0x800
+#define SIGNAL_DATA_SYSTEM_IND_MASK               0x1000
+
 typedef enum
 {
   /* API succeeded */

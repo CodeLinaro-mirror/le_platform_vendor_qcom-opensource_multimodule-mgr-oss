@@ -311,6 +311,12 @@ static mmclient_status_t mmclient_dealloc_nad_info
     curr = curr->next;
   }
 
+  if (list_size == 0)
+  {
+    mmclient_dbus_unregister_signals((mmclient_signal_mask_t)
+                                     SIGNAL_NAD_STATUS_CHANGE_IND_MASK);
+  }
+
 bail:
   MMCLIENT_NAD_LIST_MUTEX_UNLOCK();
   return rc;
@@ -526,6 +532,14 @@ mmclient_hndl_t mmclient_get_nad_handle
   }
 
   MMCLIENT_LOG_LOW("%s(): server response: NAD hndl: %s\n", __func__, nad_hndl);
+
+  /* Register for dbus nad signals if list size is zero */
+  if ((list_size == 0) &&
+      (MM_SUCCESS != mmclient_dbus_register_signals((mmclient_signal_mask_t)
+                                                    SIGNAL_NAD_STATUS_CHANGE_IND_MASK)))
+  {
+    goto bail;
+  }
 
   nad_entry = mmclient_alloc_nad_info(nad_inst, nad_hndl, cb_info);
   if (!nad_entry)

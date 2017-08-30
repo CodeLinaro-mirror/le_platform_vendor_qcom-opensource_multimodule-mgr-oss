@@ -59,6 +59,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     goto bail;                                                 \
   }
 
+
 #define MMCLIENT_DBUS_MAX_RULE_LEN 1024
 #define MAX_WATCH_LIST_LEN         20
 
@@ -141,6 +142,12 @@ extern mmclient_status_t mmclient_dsd_ind_hdlr
   mmclient_data_sys_info_param_t *cb
 );
 
+#define MMCLIENT_CLIENT_SIGNAL_MASK_SET(bit)                   \
+  conn_state->sig_mask = (conn_state->sig_mask | (bit))        \
+
+#define MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(bit)                 \
+  conn_state->sig_mask = (conn_state->sig_mask & (~bit))       \
+
 extern void mmclient_data_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_nw_reg_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
 extern void mmclient_sim_cleanup_state_for_nad_inst(mmclient_nad_inst_t nad_inst);
@@ -164,131 +171,202 @@ pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
 /*!
 @brief
   Helper function to register for signals
+  Only register for signals if they are currently not registered for.
 */
 /*==========================================================================*/
-static int mmclient_dbus_register_signals(DBusError *error)
+int mmclient_dbus_register_signals(mmclient_signal_mask_t sig_mask)
 {
   char rule[MMCLIENT_DBUS_MAX_RULE_LEN] = "";
   int rc = MM_FAILURE;
-  DBusError err;
+  DBusError error;
 
-  if (!error)
+  dbus_error_init(&error);
+
+  /* Determine new signals that are unregistered but are requested:
+     Bitwise AND what we are not currently registered for with what we want to register for */
+  mmclient_signal_mask_t new_signals_mask = ((~conn_state->sig_mask) & sig_mask);
+
+  if (!new_signals_mask)
   {
-    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    /* requested signals from sig_mask are already registered, nothing to do */
+    MMCLIENT_LOG_LOW("%s(): Signals are already registered: sig_mask=0x%x\n",
+                     __func__, sig_mask);
+    rc = MM_SUCCESS;
     goto bail;
   }
 
-  err = *error;
+  if (new_signals_mask & SIGNAL_NAD_STATUS_CHANGE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NAD_STATUS_CHANGE_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NAD_STATUS_CHANGE_IND);
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_NAD_STATUS_CHANGE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_NAD_STATUS_CHANGE_IND_MASK);
+  }
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (new_signals_mask & SIGNAL_DATA_CALL_INFO_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_DATA_CALL_INFO_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_DATA_CALL_INFO_IND);
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_DATA_CALL_INFO_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_DATA_CALL_INFO_IND_MASK);
+  }
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (new_signals_mask & SIGNAL_SIM_AVAILABILITY_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SIM_AVAILABILITY_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SIM_AVAILABILITY_IND);
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SIM_AVAILABILITY_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SIM_AVAILABILITY_IND_MASK);
+  }
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (new_signals_mask & SIGNAL_SIM_PROPERTIES_IND_MASK)
+  {
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SIM_PROPERTIES_IND);
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SIM_PROPERTIES_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SIM_PROPERTIES_IND_MASK");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SIM_PROPERTIES_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NW_REG_PROPERTIES_IND);
+  if (new_signals_mask & SIGNAL_NW_REG_PROPERTIES_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NW_REG_PROPERTIES_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_NW_REG_PROPERTIES_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_NW_REG_PROPERTIES_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NW_REG_SCAN_OPERATORS_IND);
+  if (new_signals_mask & SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NW_REG_SCAN_OPERATORS_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_BW_IND);
+  if (new_signals_mask & SIGNAL_BW_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_BW_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_BW_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_BW_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_SERVER_DOWN_IND);
+  if (new_signals_mask & SIGNAL_SYS_SERVER_DOWN_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_SERVER_DOWN_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_SERVER_DOWN_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SYS_SERVER_DOWN_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_SERVER_READY_IND);
+  if (new_signals_mask & SIGNAL_SYS_SERVER_READY_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_SERVER_READY_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_SERVER_READY_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SYS_SERVER_READY_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
+  if (new_signals_mask & SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_MODEM_IN_SERVICE_IND);
+  if (new_signals_mask & SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_MODEM_IN_SERVICE_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_MODEM_IN_SERVICE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK);
+  }
 
-  /* NameOwnerChanged signal is emitted whenever a process owns or loses ownership of a connection
-     We can use this signal to detect when server process dies and cleanup state accordingly */
-  snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
-                               "arg0='%s'",
-           DBUS_INTERFACE_DBUS,
-           MM_SERVER_NAME);
+  if (new_signals_mask & SIGNAL_NAME_OWNER_CHANGED_MASK)
+  {
+    /* NameOwnerChanged signal is sent whenever a process owns or loses ownership of a connection
+       We can use this signal to detect when server process dies and cleanup state accordingly */
+    snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
+                                 "arg0='%s'",
+             DBUS_INTERFACE_DBUS,
+             MM_SERVER_NAME);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match NameOwnerChanged");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_NAME_OWNER_CHANGED_MASK);
+  }
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_DATA_SYSTEM_IND);
+  if (new_signals_mask & SIGNAL_DATA_SYSTEM_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_DATA_SYSTEM_IND);
 
-  dbus_bus_add_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+    dbus_bus_add_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_DATA_SYSTEM_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_SET(SIGNAL_DATA_SYSTEM_IND_MASK);
+  }
+
+  MMCLIENT_LOG_LOW("%s(): Successfully registered using sig_mask=0x%x - new_signals=0x%x\n",
+                   __func__, sig_mask, new_signals_mask);
 
   rc = MM_SUCCESS;
 
 bail:
+  /* We are done with error object by this point, free it */
+  dbus_error_free(&error);
+
+  MMCLIENT_LOG_LOW("%s(): client_id [%d] now registered for signals:"
+                   "conn_state->sig_mask=0x%x\n",
+                   __func__, conn_state->client_id, conn_state->sig_mask);
+
   return rc;
 }
 
@@ -299,131 +377,202 @@ bail:
 /*!
 @brief
   Helper function to unregister for signals
+  Only unregister for signals that are currently registered
 */
 /*==========================================================================*/
-static int mmclient_dbus_unregister_signals(DBusError *error)
+int mmclient_dbus_unregister_signals(mmclient_signal_mask_t sig_mask)
 {
   char rule[MMCLIENT_DBUS_MAX_RULE_LEN] = "";
   int rc = MM_FAILURE;
-  DBusError err;
 
-  if (!error)
+  DBusError error;
+
+  dbus_error_init(&error);
+
+  /* Determine signals that need to be unregistered:
+     Bitwise AND what we are registered for with what we want to unregister for */
+  mmclient_signal_mask_t unreg_signals_mask = ((conn_state->sig_mask) & sig_mask);
+
+  if (!unreg_signals_mask)
   {
-    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    /* requested signals from sig_mask are already unregistered, nothing to do */
+    MMCLIENT_LOG_LOW("%s(): Signals are already unregistered: sig_mask=0x%x\n",
+                     __func__, sig_mask);
+    rc = MM_SUCCESS;
     goto bail;
   }
 
-  err = *error;
+  if (unreg_signals_mask & SIGNAL_NAD_STATUS_CHANGE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NAD_STATUS_CHANGE_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NAD_STATUS_CHANGE_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to remove match SIGNAL_NAD_STATUS_CHANGE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_NAD_STATUS_CHANGE_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to remove match");
+  if (unreg_signals_mask & SIGNAL_DATA_CALL_INFO_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_DATA_CALL_INFO_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_DATA_CALL_INFO_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_DATA_CALL_INFO_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_DATA_CALL_INFO_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SIM_AVAILABILITY_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SIM_AVAILABILITY_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SIM_AVAILABILITY_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SIM_AVAILABILITY_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SIM_AVAILABILITY_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SIM_PROPERTIES_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SIM_PROPERTIES_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SIM_PROPERTIES_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SIM_PROPERTIES_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SIM_PROPERTIES_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_NW_REG_PROPERTIES_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NW_REG_PROPERTIES_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NW_REG_PROPERTIES_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_NW_REG_PROPERTIES_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_NW_REG_PROPERTIES_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_NW_REG_SCAN_OPERATORS_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_NW_REG_SCAN_OPERATORS_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_NW_REG_SCAN_OPERATORS_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_NW_REG_SCAN_OPERATORS_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_BW_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_BW_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_BW_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_BW_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_BW_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SYS_SERVER_DOWN_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_SERVER_DOWN_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_SERVER_DOWN_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_SERVER_DOWN_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SYS_SERVER_DOWN_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SYS_SERVER_READY_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_SERVER_READY_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_SERVER_READY_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_SERVER_READY_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SYS_SERVER_READY_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_SYS_MODEM_IN_SERVICE_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_SYS_MODEM_IN_SERVICE_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_SYS_MODEM_IN_SERVICE_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_DATA_SYSTEM_IND_MASK)
+  {
+    snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
+             MM_SERVER_OBJECT_PATH,
+             MM_SERVER_INTERFACE_NAME,
+             SIGNAL_DATA_SYSTEM_IND);
 
-  snprintf(rule, sizeof(rule), "type='signal',path='%s',interface='%s',member='%s'",
-           MM_SERVER_OBJECT_PATH,
-           MM_SERVER_INTERFACE_NAME,
-           SIGNAL_DATA_SYSTEM_IND);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match SIGNAL_DATA_SYSTEM_IND");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_DATA_SYSTEM_IND_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  if (unreg_signals_mask & SIGNAL_NAME_OWNER_CHANGED_MASK)
+  {
+    /* NameOwnerChanged signal is sent whenever a process owns or loses ownership of a connection
+       We can use this signal to detect when server process dies and cleanup state accordingly */
+    snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
+                                 "arg0='%s'",
+             DBUS_INTERFACE_DBUS,
+             MM_SERVER_NAME);
 
-  /* NameOwnerChanged signal is emitted whenever a process owns or loses ownership of a connection
-     We can use this signal to detect when server process dies and cleanup state accordingly */
-  snprintf(rule, sizeof(rule), "type='signal',interface='%s',member='NameOwnerChanged',"
-                               "arg0='%s'",
-           DBUS_INTERFACE_DBUS,
-           MM_SERVER_NAME);
+    dbus_bus_remove_match(conn_state->conn, rule, &error);
+    MMCLIENT_DBUS_IS_ERROR_SET(error, "failed to add match NameOwnerChanged");
+    MMCLIENT_CLIENT_SIGNAL_MASK_UNSET(SIGNAL_NAME_OWNER_CHANGED_MASK);
+  }
 
-  dbus_bus_remove_match(conn_state->conn, rule, error);
-  MMCLIENT_DBUS_IS_ERROR_SET(err, "failed to add match");
+  MMCLIENT_LOG_LOW("%s(): Successfully unregistered using sig_mask=0x%x - unreg_signals=0x%x\n",
+                   __func__, sig_mask, unreg_signals_mask);
 
   rc = MM_SUCCESS;
 
 bail:
+  /* We are done with error object by this point, free it */
+  dbus_error_free(&error);
+
+  MMCLIENT_LOG_LOW("%s(): client_id [%d] now registered for signals:"
+                   "conn_state->sig_mask=0x%x\n",
+                   __func__, conn_state->client_id, conn_state->sig_mask);
+
   return rc;
 }
 
@@ -1564,6 +1713,7 @@ static void *mmclient_dbus_signal_hdlr(void* args)
 {
   dbus_bool_t ret = 0;
   DBusError error;
+  mmclient_signal_mask_t sig_mask = 0;
 
   (void) args;
 
@@ -1575,10 +1725,17 @@ static void *mmclient_dbus_signal_hdlr(void* args)
     goto bail;
   }
 
+  /* Set signals that need to be registered by default */
+  sig_mask = (SIGNAL_NAME_OWNER_CHANGED_MASK           |
+              SIGNAL_SYS_SERVER_DOWN_IND_MASK          |
+              SIGNAL_SYS_SERVER_READY_IND_MASK         |
+              SIGNAL_SYS_MODEM_OUT_OF_SERVICE_IND_MASK |
+              SIGNAL_SYS_MODEM_IN_SERVICE_IND_MASK);
+
   /* Register for signals sent from modem manager */
-  if (MM_SUCCESS != mmclient_dbus_register_signals(&error))
+  if (MM_SUCCESS != mmclient_dbus_register_signals(sig_mask))
   {
-    MMCLIENT_LOG_ERR("%s(): failed to register for signals!\n", __func__);
+    MMCLIENT_LOG_ERR("%s(): failed to register for default signals!\n", __func__);
     goto bail;
   }
 
@@ -1663,7 +1820,7 @@ bail:
     MMCLIENT_DBUS_IS_ERROR_SET(error, "Failed to unregister "
                                       "filter function from DBus");
 
-    if (MM_SUCCESS != mmclient_dbus_unregister_signals(&error))
+    if (MM_SUCCESS != mmclient_dbus_unregister_signals(conn_state->sig_mask))
     {
       MMCLIENT_LOG_ERR("%s(): failed to unregister signals!\n", __func__);
     }

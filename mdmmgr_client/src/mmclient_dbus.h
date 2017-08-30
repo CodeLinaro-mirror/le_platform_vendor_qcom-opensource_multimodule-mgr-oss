@@ -38,6 +38,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <stdint.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include "mmclient_msg.h"
 
 /*===========================================================================
                           GLOBAL DECLARATIONS
@@ -59,11 +60,12 @@ typedef enum
 
 typedef struct
 {
-  DBusConnection *conn;
-  char           path[MMCLIENT_MAX_DBUS_STR_LEN];
-  char           conn_name[MMCLIENT_MAX_DBUS_STR_LEN];
-  conn_status_t  connection_status;
-  uint16_t       client_id;
+  DBusConnection         *conn;
+  char                   path[MMCLIENT_MAX_DBUS_STR_LEN];
+  char                   conn_name[MMCLIENT_MAX_DBUS_STR_LEN];
+  conn_status_t          connection_status;
+  uint16_t               client_id;
+  mmclient_signal_mask_t sig_mask;
 } mmclient_dbus_state_t;
 
 /*============================================================================
@@ -121,5 +123,27 @@ mmclient_dbus_state_t* mmclient_get_connection_state(void);
 */
 /*===========================================================================*/
 int mmclient_dbus_deinit();
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_register_signals
+============================================================================*/
+/*!
+@brief
+  Helper function to register for signals
+  Only register for signals if they are currently not registered for.
+*/
+/*==========================================================================*/
+int mmclient_dbus_register_signals(mmclient_signal_mask_t sig_mask);
+
+/*============================================================================
+  FUNCTION: mmclient_dbus_unregister_signals
+============================================================================*/
+/*!
+@brief
+  Helper function to unregister for signals
+  Only unregister for signals that are currently registered
+*/
+/*==========================================================================*/
+int mmclient_dbus_unregister_signals(mmclient_signal_mask_t sig_mask);
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
