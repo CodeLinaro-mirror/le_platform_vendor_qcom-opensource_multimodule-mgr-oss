@@ -43,15 +43,10 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                             LOCAL DEFINITIONS
 ============================================================================*/
 
-#ifdef MMCLIENT_SYSLOG_LOG
-  #define MMCLIENT_LOG_MAXLEN 256
-  #define MMCLIENT_LOG_PREFIX "MM_CLIENT "
-#endif /* MMCLIENT_SYSLOG_LOG */
-
 #ifdef MMCLIENT_FILE_LOG
 /*============================================================================
   FUNCTION: mmclient_util_init_logfile
-/*==========================================================================*/
+============================================================================*/
 /*!
 @brief
   Helper function to initialize file based logging
@@ -95,7 +90,7 @@ static void mmclient_util_init_logfile(void)
 
 /*============================================================================
                             GLOBAL DEFINITIONS
-/*==========================================================================*/
+============================================================================*/
 /*============================================================================
   FUNCTION: mmclient_util_get_proc_name
 ============================================================================*/
@@ -190,7 +185,7 @@ bail:
 /*==========================================================================*/
 void mmclient_util_log_init(void)
 {
-  log_level = LOG_LEVEL_VERBOSE;
+  log_level = LOG_LEVEL_ERROR;
 
 #ifdef MMCLIENT_SYSLOG_LOG
   log_to_syslog = TRUE;
@@ -199,8 +194,6 @@ void mmclient_util_log_init(void)
   memset(proc_name, 0, sizeof(proc_name));
 
   mmclient_util_get_proc_name(proc_id, proc_name, MAX_PROC_NAMELEN);
-
-  openlog(MMCLIENT_LOG_PREFIX, LOG_NDELAY, LOG_PID);
 #endif /* MMCLIENT_SYSLOG_LOG */
 
 #ifdef MMCLIENT_FILE_LOG

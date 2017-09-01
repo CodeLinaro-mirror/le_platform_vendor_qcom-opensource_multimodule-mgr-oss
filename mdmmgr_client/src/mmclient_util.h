@@ -62,6 +62,9 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MM_SUCCESS 1
 #define MM_FAILURE 0
 
+#define MMCLIENT_LOG_MAXLEN 256
+#define MMCLIENT_LOG_PREFIX "MM_CLIENT "
+
 #define LOG_FILE_LOCATION    "/data/misc/mmclient"
 #define LOG_FILE_PREFIX      "mmclient_log"
 #define MAX_LOGFILE_NAMELEN  512
@@ -140,7 +143,8 @@ void mmclient_util_log_deinit(void);
     {                                                                   \
       if (log_to_syslog && (log_level & LOG_LEVEL_ERROR))               \
       {                                                                 \
-        syslog(LOG_ERR, "%s (%d):%s:%d (ERR) " fmt, proc_name,          \
+        syslog(LOG_ERR, "%s:%s (%d):%s:%d (ERR) " fmt,                  \
+                          MMCLIENT_LOG_PREFIX, proc_name,               \
                           proc_id, __FILE__, __LINE__, ##args);         \
       }                                                                 \
     } while(0);
@@ -150,7 +154,8 @@ void mmclient_util_log_deinit(void);
     {                                                                   \
       if (log_to_syslog && (log_level == LOG_LEVEL_VERBOSE))            \
       {                                                                 \
-        syslog(LOG_WARNING, "%s (%d):%s:%d (HIGH) " fmt, proc_name,     \
+        syslog(LOG_WARNING, "%s:%s (%d):%s:%d (HIGH) " fmt,             \
+                              MMCLIENT_LOG_PREFIX, proc_name,           \
                               proc_id, __FILE__, __LINE__, ##args);     \
       }                                                                 \
     } while(0);
@@ -160,7 +165,8 @@ void mmclient_util_log_deinit(void);
     {                                                                   \
       if (log_to_syslog && (log_level & LOG_LEVEL_ERROR))               \
       {                                                                 \
-        syslog(LOG_NOTICE, "%s (%d):%s:%d (MED) " fmt, proc_name,       \
+        syslog(LOG_NOTICE, "%s:%s (%d):%s:%d (MED) " fmt,               \
+                             MMCLIENT_LOG_PREFIX, proc_name,            \
                              proc_id, __FILE__, __LINE__, ##args);      \
       }                                                                 \
     } while(0);
@@ -170,7 +176,8 @@ void mmclient_util_log_deinit(void);
     {                                                                   \
       if (log_to_syslog && (log_level == LOG_LEVEL_VERBOSE))            \
       {                                                                 \
-        syslog(LOG_INFO, "%s (%d):%s:%d (LOW) " fmt, proc_name,         \
+        syslog(LOG_INFO, "%s:%s (%d):%s:%d (LOW) " fmt,                 \
+                           MMCLIENT_LOG_PREFIX, proc_name,              \
                            proc_id, __FILE__, __LINE__, ##args);        \
       }                                                                 \
     } while(0);
