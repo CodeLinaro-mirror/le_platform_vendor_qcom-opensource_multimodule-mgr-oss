@@ -995,6 +995,8 @@ typedef uint32_t mmclient_nw_reg_validity_mask_t;
 #define MMCLIENT_NW_REG_OPERATOR_NAME_MASK    0x80
 #define MMCLIENT_NW_REG_SIGNAL_STRENGTH_MASK  0x100
 #define MMCLIENT_NW_REG_OPERATOR_STATUS_MASK  0x200
+#define MMCLIENT_NW_REG_LTE_SIG_INFO_MASK     0x400
+#define MMCLIENT_NW_REG_WCDMA_SIG_INFO_MASK   0x800
 
 typedef enum
 {
@@ -1033,7 +1035,49 @@ typedef enum
 
 typedef uint16_t mmclient_nw_reg_lac_t;
 typedef uint32_t mmclient_nw_reg_cell_id_t;
-typedef int8_t   mmclient_nw_reg_signal_strength_t;
+typedef int8_t   mmclient_nw_reg_signal_strength_t; /* RSSI in dBm */
+typedef struct
+{
+  /* RSSI */
+  int8_t rssi;
+  /* RSSI in dBm (signed value); a value of -125 dBm or lower is
+       used to indicate No Signal:
+     - For CDMA and UMTS, this indicates forward link pilot Ec   \n
+     - For GSM, this indicates received signal strength */
+
+  /* RSRQ */
+  int8_t rsrq; /* Range: -3 dB to -20 dB */
+
+  /* RSRP */
+  int16_t rsrp; /* Range: -44 dBm to -140 dBm */
+
+  /* SNR */
+  int16_t snr;
+  /* SNR level as a scaled integer in units of 0.1 dB;
+     e.g., -16 dB has a value of -160 and 24.6 dB has a value of 246. */
+} mmclient_nw_reg_sig_info_lte_t; /* LTE Specific signal info */
+
+typedef struct
+{
+  /* RSSI */
+  int8_t rssi;
+  /* RSSI in dBm (signed value); a value of -125 dBm or lower is
+     used to indicate No Signal:
+     - For CDMA, this indicates forward link pilot Power (AGC) + Ec/Io
+     - For UMTS, this indicates forward link pilot Ec
+     - For GSM, this indicates received signal strength */
+
+  /* ECIO */
+  int16_t ecio;
+  /* ECIO value representing negative 0.5 dB increments, i.e.,
+     2 means -1 dB (14 means -7 dB, 63 means -31.5 dB).
+     Range of ECIO is from 0 dB to -31.5 dB */
+
+  /* RSCP */
+  uint8_t rscp_valid;
+  int16_t rscp;
+  /* Received signal code power in dbm */
+} mmclient_nw_reg_sig_info_wcdma_t; /* WCDMA Specific signal info */
 
 typedef struct
 {
@@ -1042,7 +1086,9 @@ typedef struct
   mmclient_nw_reg_lac_t              lac;
   mmclient_nw_reg_cell_id_t          cell_id;
   mmclient_nw_reg_tech_t             technology;
-  mmclient_nw_reg_signal_strength_t  signal_strength;
+  mmclient_nw_reg_signal_strength_t  signal_strength; /* RSSI (passed for all technologies) */
+  mmclient_nw_reg_sig_info_lte_t     lte_sig_info;    /* LTE detailed signal info */
+  mmclient_nw_reg_sig_info_wcdma_t   wcdma_sig_info;  /* WCDMA detailed signal info */
   char                               mcc[MMCLIENT_MCC_LEN+1];
   char                               mnc[MMCLIENT_MNC_LEN+1];
   char                               operator_name[MMCLIENT_OPERATOR_NAME_LEN+1];
