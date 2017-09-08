@@ -868,7 +868,8 @@ mmclient_status_t mmclient_profile_set_initial_attach
                           BANDWIDTH MANAGEMENT DEFS
 ============================================================================*/
 
-typedef enum mmclient_bw_ind_events_e {
+typedef enum mmclient_bw_ind_events_e
+{
   MMCLIENT_BW_INVALID_IND_EV,
   MMCLIENT_BW_DOWNLINK_THROUGHPUT_IND_EV,
   MMCLIENT_BW_UPLINK_THROUGHPUT_IND_EV,
@@ -881,21 +882,38 @@ typedef struct
   uint32_t  uplink_rate;
   uint32_t  queue_size;
   uint32_t  confidence_level;
-}mmclient_bw_ul_ind_info_t;
+} mmclient_bw_ul_ind_info_t;
 
 typedef struct
 {
   uint32_t  downlink_rate;
   uint32_t  confidence_level;
-}mmclient_bw_dl_ind_info_t;
+} mmclient_bw_dl_ind_info_t;
 
+typedef enum
+{
+  MMCLIENT_BW_UL_REPORT_STATUS_INVALID = -1,
+  MMCLIENT_BW_UL_REPORT_ENABLED,
+  MMCLIENT_BW_UL_REPORT_DISABLED_NO_DATA_CALL,
+  MMCLIENT_BW_UL_REPORT_DISABLED_ALL_CALLS_DORMANT,
+  MMCLIENT_BW_UL_REPORT_DISABLED_UNSUPPORTED_RAT,
+  MMCLIENT_BW_UL_REPORT_STATUS_MAX
+} mmclient_bw_ul_report_status_t;
 
 typedef struct
 {
-  uint8_t                    ul_info_valid;
-  mmclient_bw_ul_ind_info_t  ul_info;
-  uint8_t                    dl_info_valid;
-  mmclient_bw_dl_ind_info_t  dl_info;
+  mmclient_bw_ul_report_status_t ul_status;
+  uint32_t                       ul_report_interval;
+} mmclient_bw_ul_report_status_ind_info_t;
+
+typedef struct
+{
+  uint8_t                                  ul_info_valid;
+  mmclient_bw_ul_ind_info_t                ul_info;
+  uint8_t                                  dl_info_valid;
+  mmclient_bw_dl_ind_info_t                dl_info;
+  uint8_t                                  ul_report_status_info_valid;
+  mmclient_bw_ul_report_status_ind_info_t  ul_report_status;
 } mmclient_bw_ind_t;
 
 typedef struct
