@@ -1843,4 +1843,69 @@ int mmclient_sim_cleanup_state(void)
   return MM_SUCCESS;
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_sim_log_sim_info
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of an entry in the mm_sim_client_info list
+*/
+/*=========================================================================*/
+void mmclient_sim_log_sim_info(mmclient_sim_client_info_t sim_info)
+{
+  MMCLIENT_LOG_LOW("%s(): \t  valid     = %d\n", __func__, sim_info.valid);
+  MMCLIENT_LOG_LOW("%s(): \t  sim_hndl = %s\n", __func__, sim_info.sim_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  st_hndl   = %p\n", __func__, (char*) sim_info.st_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  nad_inst  = %d\n", __func__, sim_info.nad_inst);
+  MMCLIENT_LOG_LOW("%s(): \t  mmclient_cb_func is %s\n", __func__,
+                   (!sim_info.mmclient_cb_func) ? "NULL" : "not null");
+  MMCLIENT_LOG_LOW("%s(): \t  mmclient_ind_cb_fn is %s\n", __func__,
+                   (!sim_info.mmclient_ind_cb_fn) ? "NULL" : "not null");
+  MMCLIENT_LOG_LOW("%s(): \t  user_data = %p\n", __func__,
+                   sim_info.user_data);
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_sim_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the sim state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_sim_debug_dump_state(void)
+{
+  int i = 0;
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping SIM State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_sim_list_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_sim_list_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_sim_list_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_sim_list_mtx is LOCKED\n", __func__);
+  }
+
+  if (pthread_mutex_trylock(&mmclient_sim_global_mutex) == 0)
+  {
+    pthread_mutex_unlock(&mmclient_sim_global_mutex);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_sim_global_mutex is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_sim_global_mutex is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dumping sim client info list...\n", __func__);
+  for (i = 0; i < MMCLIENT_MAX_SIM_CLIENT; i++)
+  {
+    MMCLIENT_LOG_LOW("%s(): mm_sim_client_info[%d]:\n", __func__, i);
+    mmclient_sim_log_sim_info(mm_sim_client_info[i]);
+  }
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

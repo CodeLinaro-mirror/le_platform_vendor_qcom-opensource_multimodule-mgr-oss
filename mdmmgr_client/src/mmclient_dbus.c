@@ -165,6 +165,8 @@ pthread_mutex_t clnt_dbus_mtx = PTHREAD_MUTEX_INITIALIZER;
   MMCLIENT_LOG_LOW("%s(): unlocking client mutex\n", __func__);  \
   pthread_mutex_unlock(&clnt_dbus_mtx);
 
+extern void mmclient_debug_dump_state(void);
+
 /*============================================================================
   FUNCTION: mmclient_dbus_register_signals
 ============================================================================*/
@@ -2067,6 +2069,88 @@ int mmclient_dbus_deinit()
 
   MMCLIENT_LOG_MED("%s(): exit\n", __func__);
   return rc;
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_dbus_log_conn_state
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of the conn_state global variable
+*/
+/*=========================================================================*/
+void mmclient_dbus_log_conn_state(void)
+{
+
+  if (!conn_state)
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state = NULL\n", __func__);
+    return;
+  }
+
+  if (!(conn_state->conn))
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state->conn = NULL (meaning bad connection obj)\n",
+                     __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state->conn = %p\n", __func__, (void*) conn_state->conn);
+  }
+
+  MMCLIENT_LOG_LOW("%s(): \tconn_state->conn_name = %s\n", __func__, conn_state->conn_name);
+  MMCLIENT_LOG_LOW("%s(): \tconn_state->path      = %s\n", __func__, conn_state->path);
+  MMCLIENT_LOG_LOW("%s(): \tconn_state->client_id = %d\n", __func__, conn_state->client_id);
+
+  if (conn_state->connection_status == STATE_CONNECTED)
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state->connection_status = STATE_CONNECTED\n", __func__);
+  }
+  else if (conn_state->connection_status == STATE_DISCONNECTED)
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state->connection_status = STATE_DISCONNECTED\n", __func__);
+  }
+  else if (conn_state->connection_status == STATE_INVALID)
+  {
+    MMCLIENT_LOG_LOW("%s(): \tconn_state->connection_status = STATE_INVALID\n", __func__);
+  }
+
+  MMCLIENT_LOG_LOW("%s(): \tconn_state->sig_mask = 0x%x\n", __func__, conn_state->sig_mask);
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_dbus_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the DBus state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_dbus_debug_dump_state(void)
+{
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping DBUS State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Global vars...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): \tdbus_inited = %s\n", __func__,
+                   (dbus_inited) ? "TRUE" : "FALSE");
+  MMCLIENT_LOG_LOW("%s(): \tconnection_active = %s\n", __func__,
+                   (connection_active) ? "TRUE" : "FALSE");
+  MMCLIENT_LOG_LOW("%s(): \twatch list size (wlist_size) = %d\n", __func__, wlist_size);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_dbus_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_dbus_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_dbus_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_dbus_mtx is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dbus conn_state:\n", __func__);
+  mmclient_dbus_log_conn_state();
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

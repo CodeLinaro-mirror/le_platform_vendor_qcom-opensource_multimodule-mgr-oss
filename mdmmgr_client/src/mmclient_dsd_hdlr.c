@@ -732,4 +732,83 @@ void mmclient_dsd_cleanup_state(void)
   MMCLIENT_DSD_GLOBAL_UNLOCK();
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_dsd_log_dsd_info
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of an entry in the dsd_hndl_list list
+*/
+/*=========================================================================*/
+void mmclient_dsd_log_dsd_info(struct mmclient_dsd_info_t *dsd_info)
+{
+  if (!dsd_info)
+  {
+    MMCLIENT_LOG_LOW("%s(): \t  dsd_info = NULL\n", __func__);
+    return;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): \t  dsd_info->nad_inst  = %d\n", __func__, dsd_info->nad_inst);
+  MMCLIENT_LOG_LOW("%s(): \t  dsd_info->nad_hndl  = %s\n", __func__, dsd_info->nad_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  dsd_info->cb_info.cb_func is %s\n", __func__,
+                   (!(dsd_info->cb_info.cb_func)) ? "NULL" : "not null");
+  MMCLIENT_LOG_LOW("%s(): \t  dsd_info->cb_info.user_data = %p\n", __func__,
+                   dsd_info->cb_info.user_data);
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_dsd_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the dsd state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_dsd_debug_dump_state(void)
+{
+  struct mmclient_dsd_info_t *curr = NULL;
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping DSD State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_dsd_list_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_dsd_list_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_dsd_list_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_dsd_list_mtx is LOCKED\n", __func__);
+  }
+
+  if (pthread_mutex_trylock(&mmclient_dsd_global_mutex) == 0)
+  {
+    pthread_mutex_unlock(&mmclient_dsd_global_mutex);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_dsd_global_mutex is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_dsd_global_mutex is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dumping dsd client info list...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): \tlist_size=%d\n", __func__, list_size);
+
+  curr = dsd_hndl_list;
+  if (!curr)
+  {
+    MMCLIENT_LOG_LOW("%s(): dsd_hndl_list is EMPTY\n", __func__);
+  }
+  else
+  {
+    while (NULL != curr)
+    {
+      mmclient_dsd_log_dsd_info(curr);
+      MMCLIENT_LOG_LOW("%s(): dsd_info->next:\n", __func__);
+      curr = curr->next;
+    }
+    mmclient_dsd_log_dsd_info(NULL);
+  }
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

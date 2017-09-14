@@ -50,7 +50,19 @@ extern void mmclient_bandwidth_cleanup_state(void);
 extern void mmclient_dsd_cleanup_state(void);
 extern int mmclient_nad_cleanup_state(void);
 
+/* External debug functions*/
+void mmclient_debug_dump_state(void);
+extern void mmclient_data_debug_dump_state(void);
+extern void mmclient_nw_reg_debug_dump_state(void);
+extern void mmclient_sim_debug_dump_state(void);
+extern void mmclient_bandwidth_debug_dump_state(void);
+extern void mmclient_dsd_debug_dump_state(void);
+extern void mmclient_nad_debug_dump_state(void);
+extern void mmclient_msg_debug_dump_state(void);
+extern void mmclient_dbus_debug_dump_state(void);
+
 static int cleanup_complete = FALSE;
+static int debug_dump_in_progress = FALSE;
 
 static mmclient_sys_cb_info_t *client_sys_cb_info;
 
@@ -111,6 +123,14 @@ static void mmclient_signal_hdlr(int signo)
 
     break;
 
+  case SIGUSR2:
+    {
+      MMCLIENT_LOG_LOW("%s(): Handling SIGUSR2 - Dumping client state to logs\n", __func__);
+      mmclient_dump();
+    }
+
+    break;
+
   default:
     break;
   }
@@ -156,6 +176,7 @@ mmclient_status_t mmclient_init(mmclient_sys_cb_info_t *sys_cb_info)
   sigaction(SIGTERM, &act, NULL);
   sigaction(SIGINT, &act, NULL);
   sigaction(SIGUSR1, &act, NULL);
+  sigaction(SIGUSR2, &act, NULL);
 
   rc = MMCLIENT_SUCCESS;
 
@@ -207,6 +228,65 @@ void mmclient_cleanup_state(void)
 }
 
 /*=================================================================================
+  FUNCTION: mmclient_debug_dump_state
+=================================================================================*/
+/*!
+@brief
+  Dump client state to logs
+*/
+/*===============================================================================*/
+void mmclient_debug_dump_state(void)
+{
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  MMCLIENT_LOG_ERR("%s(): Dumping State for mmclient\n", __func__);
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+
+  if (client_sys_cb_info)
+  {
+    MMCLIENT_LOG_LOW("%s(): \tclient_sys_cb_info->cb is %s\n", __func__,
+                     (NULL == client_sys_cb_info->cb) ? "NULL" : "not null");
+    MMCLIENT_LOG_LOW("%s(): \tclient_sys_cb_info->user_data = %p\n", __func__,
+                     client_sys_cb_info->userdata);
+  }
+  else
+  {
+    MMCLIENT_LOG_HIGH("%s(): \tclient_sys_cb_info is NULL\n", __func__);
+  }
+
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  /* Dump the Dbus State */
+  (void) mmclient_msg_debug_dump_state();
+  (void) mmclient_dbus_debug_dump_state();
+
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  /* Dump the state of each modem manager service */
+  (void) mmclient_nad_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  (void) mmclient_data_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  (void) mmclient_nw_reg_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  (void) mmclient_sim_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  (void) mmclient_bandwidth_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  (void) mmclient_dsd_debug_dump_state();
+  MMCLIENT_LOG_ERR("%s", "-------------------------------------------------------"
+                   "-------------------------------------------------------");
+  MMCLIENT_LOG_HIGH("%s(): \tDone Dumping Client State to Logs\n", __func__);
+
+}
+
+/*=================================================================================
   FUNCTION: mmclient_deinit
 =================================================================================*/
 /*!
@@ -229,6 +309,29 @@ void mmclient_deinit(void)
   mmclient_util_log_deinit();
 
   cleanup_complete = TRUE;
+}
+
+/*=================================================================================
+  FUNCTION: mmclient_dump
+=================================================================================*/
+/*!
+@brief
+  Dump client info to logs
+*/
+/*===============================================================================*/
+void mmclient_dump(void)
+{
+  if (debug_dump_in_progress)
+  {
+    MMCLIENT_LOG_LOW("%s(): debug_dump already in progress!\n", __func__);
+    return;
+  }
+
+  debug_dump_in_progress = TRUE;
+
+  mmclient_debug_dump_state();
+
+  debug_dump_in_progress = FALSE;
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

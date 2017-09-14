@@ -1182,4 +1182,90 @@ int mmclient_nad_cleanup_state(void)
   return MM_SUCCESS;
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_nad_log_nad_info
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of an entry in the nad_hndl_list
+*/
+/*=========================================================================*/
+void mmclient_nad_log_nad_info(struct nad_info_t *nad_info)
+{
+  if (!nad_info)
+  {
+    MMCLIENT_LOG_LOW("%s(): \t  nad_info = NULL\n", __func__);
+    return;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): \t  nad_info->nad_inst  = %d\n", __func__, nad_info->nad_inst);
+  MMCLIENT_LOG_LOW("%s(): \t  nad_info->nad_hndl  = %s\n", __func__, nad_info->nad_hndl);
+  if (nad_info->cb_info)
+  {
+    MMCLIENT_LOG_LOW("%s(): \t  nad_info->cb_info->cb is %s\n", __func__,
+                     (!(nad_info->cb_info->cb)) ? "NULL" : "not null");
+    MMCLIENT_LOG_LOW("%s(): \t  nad_info->cb_info->userdata = %p\n", __func__,
+                     nad_info->cb_info->userdata);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \t  nad_info->cb_info  = NULL\n", __func__);
+  }
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_nad_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the nad state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_nad_debug_dump_state(void)
+{
+  struct nad_info_t *curr = NULL;
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping NAD State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_nad_list_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_nad_list_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_nad_list_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_nad_list_mtx is LOCKED\n", __func__);
+  }
+
+  if (pthread_mutex_trylock(&mmclient_nad_global_mutex) == 0)
+  {
+    pthread_mutex_unlock(&mmclient_nad_global_mutex);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_nad_global_mutex is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_nad_global_mutex is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dumping nad client info list...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): list_size=%d\n", __func__, list_size);
+
+  curr = nad_info_list;
+  if (!curr)
+  {
+    MMCLIENT_LOG_LOW("%s(): nad_info_list is EMPTY\n", __func__);
+  }
+  else
+  {
+    while (NULL != curr)
+    {
+      mmclient_nad_log_nad_info(curr);
+      MMCLIENT_LOG_LOW("%s(): nad_info->next:\n", __func__);
+      curr = curr->next;
+    }
+    mmclient_nad_log_nad_info(NULL);
+  }
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

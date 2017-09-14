@@ -109,8 +109,7 @@ mmclient_msg_tbl_t mmclient_msg_tbl[] =
   { MSG_ID_SYS_MODEM_IN_SERVICE_IND,      SIGNAL_SYS_MODEM_IN_SERVICE_IND },
   { MSG_ID_DATA_SYSTEM_IND_REG_REQ,       METHOD_DATA_SYSTEM_IND_REG},
   { MSG_ID_DATA_SYSTEM_QUERY_REQ,         METHOD_DATA_SYSTEM_QUERY},
-  { MSG_ID_DATA_SYSTEM_IND,               SIGNAL_DATA_SYSTEM_IND},
-  { MSG_ID_MDMMGR_CLIENT_DISCONNECT,      METHOD_MDMMGR_CLIENT_DISCONNECT }
+  { MSG_ID_DATA_SYSTEM_IND,               SIGNAL_DATA_SYSTEM_IND}
 };
 
 #define MAX_MSGS (sizeof(mmclient_msg_tbl) / sizeof(mmclient_msg_tbl[0]))
@@ -1024,6 +1023,22 @@ int mmclient_dbus_send_signal
 
   dbus_error_free(&error);
   return MMCLIENT_MSG_NO_ERR;
+}
+
+/*=================================================================================
+  FUNCTION: mmclient_msg_debug_dump_state
+=================================================================================*/
+/*!
+@brief
+  Print the global variables to the client logs
+*/
+/*===============================================================================*/
+void mmclient_msg_debug_dump_state()
+{
+  MMCLIENT_LOG_HIGH("%s(): Dumping mmclient_msg global vars...\n", __func__);
+
+  MMCLIENT_LOG_LOW("%s(): \tclient_id = %d\n", __func__, client_id);
+  MMCLIENT_LOG_LOW("%s(): \ttransaction_id counter = %d\n", __func__, transaction_id);
 }
 
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

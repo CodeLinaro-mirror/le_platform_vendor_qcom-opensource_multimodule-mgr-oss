@@ -721,4 +721,83 @@ void mmclient_bandwidth_cleanup_state(void)
   MMCLIENT_BW_GLOBAL_UNLOCK();
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_bandwidth_log_bw_info
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of an entry in the bw_hndl_list list
+*/
+/*=========================================================================*/
+void mmclient_bandwidth_log_bw_info(struct mmclient_bw_info_t *bw_info)
+{
+  if (!bw_info)
+  {
+    MMCLIENT_LOG_LOW("%s(): \t  bw_info = NULL\n", __func__);
+    return;
+  }
+
+  MMCLIENT_LOG_LOW("%s(): \t  bw_info->nad_inst  = %d\n", __func__, bw_info->nad_inst);
+  MMCLIENT_LOG_LOW("%s(): \t  bw_info->nad_hndl  = %s\n", __func__, bw_info->nad_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  bw_info->cb is %s\n", __func__,
+                   (!bw_info->cb) ? "NULL" : "not null");
+  MMCLIENT_LOG_LOW("%s(): \t  bw_info->user_data = %p\n", __func__,
+                   bw_info->user_data);
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_bandwidth_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the bandwidth state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_bandwidth_debug_dump_state(void)
+{
+  struct mmclient_bw_info_t *curr = NULL;
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping BW State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_bw_list_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_bw_list_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_bw_list_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_bw_list_mtx is LOCKED\n", __func__);
+  }
+
+  if (pthread_mutex_trylock(&mmclient_bw_global_mutex) == 0)
+  {
+    pthread_mutex_unlock(&mmclient_bw_global_mutex);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_bw_global_mutex is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_bw_global_mutex is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dumping bw client info list...\n", __func__);
+  MMCLIENT_LOG_LOW("%s(): \tlist_size=%d\n", __func__, list_size);
+
+  curr = bw_hndl_list;
+  if (!curr)
+  {
+    MMCLIENT_LOG_LOW("%s(): bw_hndl_list is EMPTY\n", __func__);
+  }
+  else
+  {
+    while (NULL != curr)
+    {
+      mmclient_bandwidth_log_bw_info(curr);
+      MMCLIENT_LOG_LOW("%s(): bw_info->next:\n", __func__);
+      curr = curr->next;
+    }
+    mmclient_bandwidth_log_bw_info(NULL);
+  }
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */

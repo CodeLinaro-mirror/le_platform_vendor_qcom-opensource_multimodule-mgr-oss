@@ -1820,4 +1820,67 @@ int mmclient_data_cleanup_state(void)
   return MM_SUCCESS;
 }
 
+/*===========================================================================
+  FUNCTION  mmclient_data_log_ds_info
+===========================================================================*/
+/*!
+@brief
+  Function to log the contents of an entry in the mm_ds_client_info list
+*/
+/*=========================================================================*/
+void mmclient_data_log_ds_info(mmclient_ds_client_info_t ds_info)
+{
+  MMCLIENT_LOG_LOW("%s(): \t  valid     = %d\n", __func__, ds_info.valid);
+  MMCLIENT_LOG_LOW("%s(): \t  data_hndl = %s\n", __func__, ds_info.data_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  st_hndl   = %p\n", __func__, (char*) ds_info.st_hndl);
+  MMCLIENT_LOG_LOW("%s(): \t  nad_inst  = %d\n", __func__, ds_info.nad_inst);
+  MMCLIENT_LOG_LOW("%s(): \t  mmclient_cb_func is %s\n", __func__,
+                   (!ds_info.mmclient_cb_func) ? "NULL" : "not null");
+  MMCLIENT_LOG_LOW("%s(): \t  user_data = %p\n", __func__,
+                   ds_info.user_data);
+}
+
+/*===========================================================================
+  FUNCTION  mmclient_data_debug_dump_state
+===========================================================================*/
+/*!
+@brief
+  Function to dump the data state to logs for debugging purposes
+*/
+/*=========================================================================*/
+void mmclient_data_debug_dump_state(void)
+{
+  int i = 0;
+
+  MMCLIENT_LOG_HIGH("%s(): Dumping DATA State...\n", __func__);
+
+  MMCLIENT_LOG_MED("%s(): Mutex State...\n", __func__);
+  if (pthread_mutex_trylock(&clnt_ds_list_mtx) == 0)
+  {
+    pthread_mutex_unlock(&clnt_ds_list_mtx);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_ds_list_mtx is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex clnt_ds_list_mtx is LOCKED\n", __func__);
+  }
+
+  if (pthread_mutex_trylock(&mmclient_ds_global_mutex) == 0)
+  {
+    pthread_mutex_unlock(&mmclient_ds_global_mutex);
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_ds_global_mutex is UNLOCKED\n", __func__);
+  }
+  else
+  {
+    MMCLIENT_LOG_LOW("%s(): \tpthread mutex mmclient_ds_global_mutex is LOCKED\n", __func__);
+  }
+
+  MMCLIENT_LOG_MED("%s(): Dumping ds client info list...\n", __func__);
+  for (i = 0; i < MMCLIENT_MAX_DATA_CLIENT; i++)
+  {
+    MMCLIENT_LOG_LOW("%s(): mm_ds_client_info[%d]:\n", __func__, i);
+    mmclient_data_log_ds_info(mm_ds_client_info[i]);
+  }
+}
+
 #endif /* FEATURE_DATAOSS_TARGET_MCTM */
