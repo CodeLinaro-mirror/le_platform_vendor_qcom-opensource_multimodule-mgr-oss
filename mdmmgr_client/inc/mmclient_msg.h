@@ -659,6 +659,7 @@ int mmclient_dbus_send_msg
 @arg req_data_len  - Length of the payload
 @arg resp_data     - Response data
 @arg resp_data_len - Response data length
+@arg status        - error code
 */
 /*===============================================================================*/
 int mmclient_dbus_send_msg_sync
@@ -669,7 +670,8 @@ int mmclient_dbus_send_msg_sync
   void                *req_data,
   unsigned int        req_data_len,
   void                *resp_data,
-  unsigned int        resp_data_len
+  unsigned int        resp_data_len,
+  mmclient_status_t   *status
 );
 
 /*=================================================================================

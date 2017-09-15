@@ -346,10 +346,10 @@ mmclient_status_t mmclient_register_data_sys_status_ind
   mmclient_data_sys_reg_options_t *reg_options
 )
 {
-  int                           ret = MMCLIENT_FAILURE;
   int                           reti = MM_FAILURE;
   int                           rc = MMCLIENT_MSG_NO_ERR;
   int                           bytes = 0;
+  mmclient_status_t             ret = MMCLIENT_FAILURE;
   mmclient_data_sys_req_param_t dsd_query;
   mmclient_dbus_state_t         *dbus_client_state = NULL;
   mmclient_msg_hdr_t            *msg_hdr = NULL;
@@ -432,11 +432,11 @@ mmclient_status_t mmclient_register_data_sys_status_ind
 
   rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &dsd_query,
                                    (unsigned int) sizeof(mmclient_data_sys_req_param_t),
-                                   (void*) &reti, (unsigned int) sizeof(int));
+                                   (void*) &reti, (unsigned int) sizeof(int), &ret);
 
   if (rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, rc, ret);
     goto bail;
   }
 
@@ -444,6 +444,7 @@ mmclient_status_t mmclient_register_data_sys_status_ind
   {
     MMCLIENT_LOG_ERR("%s(): DSD ind registration failed for Nad handle %s!\n",
                      __func__, (char *)nad_hndl);
+    ret = MMCLIENT_FAILURE;
     goto bail;
   }
   else
@@ -464,6 +465,7 @@ mmclient_status_t mmclient_register_data_sys_status_ind
         (MM_SUCCESS != mmclient_dbus_register_signals((mmclient_signal_mask_t)
                                                       SIGNAL_DATA_SYSTEM_IND_MASK)))
     {
+      ret = MMCLIENT_FAILURE;
       goto bail;
     }
 
@@ -484,6 +486,7 @@ mmclient_status_t mmclient_register_data_sys_status_ind
   {
     MMCLIENT_LOG_ERR("%s(): List allocation failed for NAD handle %s!\n",
                      __func__, (char *)nad_hndl);
+    ret = MMCLIENT_FAILURE;
     goto bail;
   }
 
@@ -522,9 +525,9 @@ mmclient_status_t mmclient_query_data_sys_status
   mmclient_data_sys_status_ind_info_t *data_sys_info
 )
 {
-  int                            ret = MMCLIENT_FAILURE;
   int                            rc = MMCLIENT_MSG_NO_ERR;
   int                            bytes = 0;
+  mmclient_status_t              ret = MMCLIENT_FAILURE;
   mmclient_dbus_state_t          *dbus_client_state = NULL;
   mmclient_msg_hdr_t             *msg_hdr = NULL;
   DBusMessage                    *message = NULL;
@@ -602,10 +605,11 @@ mmclient_status_t mmclient_query_data_sys_status
   rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &dsd_query,
                                    (unsigned int) sizeof(mmclient_data_sys_req_param_t),
                                    (void*) &dsd_resp,
-                                   (unsigned int) sizeof(mmclient_data_sys_info_param_t));
+                                   (unsigned int) sizeof(mmclient_data_sys_info_param_t),
+                                   &ret);
   if(rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, rc, ret);
     goto bail;
   }
 

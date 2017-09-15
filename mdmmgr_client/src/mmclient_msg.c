@@ -794,6 +794,7 @@ bail:
 @arg req_data_len  - Length of the payload
 @arg resp_data     - Response data
 @arg resp_data_len - Response data length
+@arg status        - error code
 */
 /*===============================================================================*/
 int mmclient_dbus_send_msg_sync
@@ -804,17 +805,21 @@ int mmclient_dbus_send_msg_sync
   void                *req_data,
   unsigned int        req_data_len,
   void                *resp_data,
-  unsigned int        resp_data_len
+  unsigned int        resp_data_len,
+  mmclient_status_t   *status
 )
 {
   int                   rc = MMCLIENT_MSG_NO_ERR;
+  char                  *error_msg = NULL;
   mmclient_msg_hdr_t    *resp_hdr = NULL;
   DBusMessageIter       req_iter;
   DBusMessageIter       resp_iter;
+  DBusMessageIter       err_iter;
+  DBusPendingCall       *pending_msg = NULL;
   DBusMessage           *reply_msg = NULL;
   DBusError             err;
 
-  if (!conn || !hdr || !msg || !req_data
+  if (!conn || !hdr || !msg || !req_data || !status
       || (req_data_len == 0 || req_data_len >= MMCLIENT_MAX_PAYLOAD_LEN)
       || (resp_data_len == 0 || resp_data_len >= MMCLIENT_MAX_PAYLOAD_LEN))
   {
@@ -843,23 +848,69 @@ int mmclient_dbus_send_msg_sync
   }
 
   MMCLIENT_LOG_LOW("%s(): sending message...\n", __func__);
-  reply_msg = dbus_connection_send_with_reply_and_block(conn, msg,
-                                                        MMCLIENT_DBUS_DEFAULT_TIMEOUT,
-                                                        &err);
-  if (dbus_error_is_set(&err))
+  if (!dbus_connection_send_with_reply(conn, msg, &pending_msg, MMCLIENT_DBUS_DEFAULT_TIMEOUT))
   {
-    MMCLIENT_LOG_ERR("%s(): Failed to send message!\nName: %s Err: %s\n",
-                     __func__, err.name, err.message);
+    MMCLIENT_LOG_ERR("%s(): failed to send message!\n", __func__);
     rc = MMCLIENT_MSG_ERR_MSG_DISPATCH;
     goto bail;
   }
 
-  /* Release the reference to the request message object */
+  if (!pending_msg)
+  {
+    MMCLIENT_LOG_ERR("%s(): failed to queue DBus message!\n", __func__);
+    rc = MMCLIENT_MSG_ERR_MSG_DISPATCH;
+    goto bail;
+  }
+
+  /* send the message */
+  dbus_connection_flush(conn);
+
+  /* Message was sent successfully, release the reference to the request message object */
   dbus_message_unref(msg);
 
+  /* Block until a reply is received */
+  dbus_pending_call_block(pending_msg);
+
+  reply_msg = dbus_pending_call_steal_reply(pending_msg);
   if (!reply_msg)
   {
     MMCLIENT_LOG_ERR("%s(): reply is NULL!\n", __func__);
+    rc = MMCLIENT_MSG_ERR_MSG_DISPATCH;
+    goto bail;
+  }
+
+  /* If we received an error response, parse through it to determine the error code */
+  if (DBUS_MESSAGE_TYPE_ERROR == dbus_message_get_type(reply_msg))
+  {
+    MMCLIENT_LOG_ERR("%s(): request failed! Err: %s\n",
+                     __func__, dbus_message_get_error_name(reply_msg));
+
+    /* Set default error code */
+    *status = MMCLIENT_FAILURE;
+
+    dbus_message_iter_init(reply_msg, &err_iter);
+    do
+    {
+      if (DBUS_TYPE_STRING == dbus_message_iter_get_arg_type(&err_iter))
+      {
+        dbus_message_iter_get_basic(&err_iter, &error_msg);
+        MMCLIENT_LOG_ERR("%s(): error_msg: %s\n", __func__, error_msg);
+      }
+
+      if (DBUS_TYPE_INT32 == dbus_message_iter_get_arg_type(&err_iter))
+      {
+        dbus_message_iter_get_basic(&err_iter, status);
+        MMCLIENT_LOG_ERR("%s(): error_code: %d\n", __func__, *status);
+      }
+
+      if (!dbus_message_iter_has_next(&err_iter))
+      {
+        break;
+      }
+
+      dbus_message_iter_next(&err_iter);
+    } while (1);
+
     rc = MMCLIENT_MSG_ERR_MSG_DISPATCH;
     goto bail;
   }
@@ -896,6 +947,11 @@ bail:
   dbus_error_free(&err);
 
   mmclient_free_msg_hdr(resp_hdr);
+
+  if (pending_msg)
+  {
+    dbus_pending_call_unref(pending_msg);
+  }
 
   /* Unreference the reply message after we have completed the decoding */
   if (reply_msg)

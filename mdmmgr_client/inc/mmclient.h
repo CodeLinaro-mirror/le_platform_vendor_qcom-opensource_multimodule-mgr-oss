@@ -57,7 +57,8 @@ typedef enum
 typedef enum
 {
   MMCLIENT_FAILURE,
-  MMCLIENT_SUCCESS
+  MMCLIENT_SUCCESS,
+  MMCLIENT_NAD_UNAVAILABLE
 } mmclient_status_t;
 
 typedef enum
@@ -199,7 +200,8 @@ mmclient_status_t mmclient_get_num_nad_instances(uint32_t *num_nads);
 mmclient_nad_hndl_t mmclient_get_nad_handle
 (
   mmclient_nad_inst_t    nad_inst,
-  mmclient_nad_cb_info_t *cb_info
+  mmclient_nad_cb_info_t *cb_info,
+  mmclient_status_t      *status
 );
 
 /*===========================================================================
@@ -530,7 +532,8 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 (
   mmclient_nad_hndl_t      nad_hndl,
   mmclient_data_cb_func_t  cb,
-  void                     *user_data
+  void                     *user_data,
+  mmclient_status_t        *status
 );
 
 /*===========================================================================
@@ -1215,7 +1218,8 @@ typedef void (*mmclient_nw_reg_scan_cb_fn_t)
 mmclient_nw_reg_hndl_t mmclient_nw_reg_get_srvc_hndl
 (
   mmclient_nad_hndl_t  nad_hndl,
-  void                 *user_data
+  void                 *user_data,
+  mmclient_status_t    *status
 );
 
 /*===========================================================================
@@ -1775,7 +1779,8 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 (
   mmclient_nad_hndl_t      nad_hndl,
   mmclient_sim_cb_func_t   cb, /* Deprecated - use mmclient_sim_register_ind */
-  void                     *user_data
+  void                     *user_data,
+  mmclient_status_t        *status
 );
 
 /*===========================================================================

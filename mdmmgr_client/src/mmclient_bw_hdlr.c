@@ -313,10 +313,10 @@ mmclient_status_t mmclient_bandwidth_register_ind
   mmclient_bw_cb_info_t   *bw_cb
 )
 {
-  int                   ret = MMCLIENT_FAILURE;
   int                   reti = MM_FAILURE;
   int                   rc = MMCLIENT_MSG_NO_ERR;
   int                   bytes = 0;
+  mmclient_status_t     ret_code = MMCLIENT_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -380,11 +380,12 @@ mmclient_status_t mmclient_bandwidth_register_ind
 
   rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &bw_query,
                                    (unsigned int) sizeof(mmclient_bw_query_t),
-                                   (void*) &reti, (unsigned int) sizeof(int));
+                                   (void*) &reti, (unsigned int) sizeof(int),
+                                   &ret_code);
 
   if(rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, rc, ret_code);
     goto bail;
   }
 
@@ -392,6 +393,7 @@ mmclient_status_t mmclient_bandwidth_register_ind
   {
     MMCLIENT_LOG_ERR("%s(): BW ind registration failed for Nad handle %s!\n",
                      __func__, (char *)nad_hndl);
+    ret_code = MMCLIENT_FAILURE; /* Todo: Add unique error codes */
     goto bail;
   }
 
@@ -402,6 +404,7 @@ mmclient_status_t mmclient_bandwidth_register_ind
       (MM_SUCCESS != mmclient_dbus_register_signals((mmclient_signal_mask_t)
                                                     SIGNAL_BW_IND_MASK)))
   {
+    ret_code = MMCLIENT_FAILURE; /* Todo: Add unique error codes */
     goto bail;
   }
 
@@ -410,10 +413,11 @@ mmclient_status_t mmclient_bandwidth_register_ind
   {
     MMCLIENT_LOG_ERR("%s(): List allocation failed for NAD handle %s!\n",
                      __func__, (char *)nad_hndl);
+    ret_code = MMCLIENT_FAILURE; /* Todo: Add unique error codes */
     goto bail;
   }
 
-  ret = MMCLIENT_SUCCESS;
+  ret_code = MMCLIENT_SUCCESS;
 
 bail:
   if(msg_hdr)
@@ -422,7 +426,7 @@ bail:
   }
 
   MMCLIENT_BW_GLOBAL_UNLOCK();
-  return ret;
+  return ret_code;
 }
 
 /*============================================================================
@@ -445,9 +449,9 @@ mmclient_status_t mmclient_bandwidth_query
   mmclient_bw_ind_events_t evt
 )
 {
-  int                         ret = MMCLIENT_FAILURE;
   int                         rc = MMCLIENT_MSG_NO_ERR;
   int                         bytes = 0;
+  mmclient_status_t           ret_code = MMCLIENT_FAILURE;
   mmclient_dbus_state_t       *dbus_client_state = NULL;
   mmclient_msg_hdr_t          *msg_hdr = NULL;
   DBusMessage                 *message = NULL;
@@ -510,18 +514,19 @@ mmclient_status_t mmclient_bandwidth_query
   rc = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &bw_query,
                                    (unsigned int) sizeof(mmclient_bw_query_t),
                                    (void*) &bw_resp,
-                                   (unsigned int) sizeof(mmclient_bw_ind_container_t));
+                                   (unsigned int) sizeof(mmclient_bw_ind_container_t),
+                                   &ret_code);
 
   if(rc != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, rc);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], ret_code: %d!\n", __func__, rc, ret_code);
     goto bail;
   }
 
   MMCLIENT_LOG_LOW("%s(): Copying query resp %s!\n", __func__, (char *)nad_hndl);
   *bw_info = bw_resp.ind_cb;
 
-  ret = MMCLIENT_SUCCESS;
+  ret_code = MMCLIENT_SUCCESS;
 
 bail:
   if(msg_hdr)
@@ -529,7 +534,7 @@ bail:
     free(msg_hdr);
   }
 
-  return ret;
+  return ret_code;
 }
 
 /*============================================================================

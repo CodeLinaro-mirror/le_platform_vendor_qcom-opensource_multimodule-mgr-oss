@@ -185,7 +185,8 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 (
   mmclient_nad_hndl_t        nh,
   mmclient_data_cb_func_t    cb,
-  void                       *user_data
+  void                       *user_data,
+  mmclient_status_t          *status
 )
 {
   int                   i = 0;
@@ -199,6 +200,15 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
   MMCLIENT_DS_GLOBAL_LOCK();
 
+  if (!status)
+  {
+    MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
+    return NULL;
+  }
+
+  /* Set default value of 'status' */
+  *status = MMCLIENT_FAILURE;
+
   for(i = 0 ; i < MMCLIENT_MAX_DATA_CLIENT ; i++)
   {
     if(!mm_ds_client_info[i].valid)
@@ -207,7 +217,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
   if(i == MMCLIENT_MAX_DATA_CLIENT)
   {
-    /*Error. No more DSI handles*/
+    /* Error. No more DSI handles */
     MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
     return NULL;
@@ -240,7 +250,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
     ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) nh,
                                       MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) &data_hndl,
-                                      MMCLIENT_MAX_SRVC_HNDL_LEN);
+                                      MMCLIENT_MAX_SRVC_HNDL_LEN, status);
 
     if(ret == MMCLIENT_MSG_NO_ERR)
     {
@@ -254,6 +264,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
         MMCLIENT_DS_LIST_MUTEX_UNLOCK();
         /* Todo: if we go to bail here, we have a srvc handle allocated on the server with
            no way to remove it */
+        *status = MMCLIENT_FAILURE;
         goto bail;
       }
 
@@ -271,6 +282,7 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
       {
         /* Todo: if we go to bail here, we have a srvc handle allocated on the server with
            no way to remove it */
+        *status = MMCLIENT_FAILURE;
         goto bail;
       }
 
@@ -279,11 +291,12 @@ mmclient_data_hndl_t mmclient_data_get_srvc_hndl
 
       mmclient_free_msg_hdr(msg_hdr);
       MMCLIENT_DS_GLOBAL_UNLOCK();
+      *status = MMCLIENT_SUCCESS;
       return (mm_ds_client_info[i].st_hndl);
     }
     else
     {
-      MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+      MMCLIENT_LOG_ERR("%s(): request failed [%d], status: %d!\n", __func__, ret, *status);
     }
   }
 
@@ -450,6 +463,7 @@ mmclient_status_t mmclient_data_start_call
   int                             bytes = 0;
   int                             ret = MM_FAILURE;
   int                             reti = MM_FAILURE;
+  mmclient_status_t               rc = MMCLIENT_FAILURE;
   mmclient_dbus_state_t           *dbus_client_state = NULL;
   mmclient_msg_hdr_t              *msg_hdr = NULL;
   DBusMessage                     *message = NULL;
@@ -465,7 +479,7 @@ mmclient_status_t mmclient_data_start_call
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
   else
   {
@@ -523,7 +537,7 @@ mmclient_status_t mmclient_data_start_call
 
     ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &data_call_param,
                                       (unsigned int) sizeof(mmclient_data_call_param_info_t),
-                                      (void*) &reti, (unsigned int) sizeof(int));
+                                      (void*) &reti, (unsigned int) sizeof(int), &rc);
   }
 
   if(ret == MMCLIENT_MSG_NO_ERR)
@@ -538,17 +552,19 @@ mmclient_status_t mmclient_data_start_call
     else
     {
       MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+      rc = MMCLIENT_FAILURE;
     }
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): start data call request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): start data call request failed [%d], err_code: %d!\n",
+                     __func__, ret, rc);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -580,6 +596,7 @@ mmclient_status_t mmclient_data_stop_call
   int                   i = 0;
   int                   ret = MMCLIENT_MSG_NO_ERR;
   int                   reti = MM_FAILURE;
+  mmclient_status_t     rc = MMCLIENT_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -592,7 +609,7 @@ mmclient_status_t mmclient_data_stop_call
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
   else
   {
@@ -624,8 +641,8 @@ mmclient_status_t mmclient_data_stop_call
 
     ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                       (void*)(mm_ds_client_info[i].data_hndl),
-                                      MMCLIENT_MAX_SRVC_HNDL_LEN,
-                                      (void*) &reti, (unsigned int) sizeof(int));
+                                      MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) &reti,
+                                      (unsigned int) sizeof(int), &rc);
   }
 
   if(ret == MMCLIENT_MSG_NO_ERR)
@@ -640,17 +657,19 @@ mmclient_status_t mmclient_data_stop_call
     else
     {
       MMCLIENT_LOG_ERR("%s(): request failed!\n", __func__);
+      rc = MMCLIENT_FAILURE;
     }
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): stop data call request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): stop data call request failed [%d], err_code: %d!\n",
+                     __func__, ret, rc);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -683,6 +702,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
 {
   int                         i = 0;
   int                         ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t           rc = MMCLIENT_FAILURE;
   mmclient_dbus_state_t       *dbus_client_state = NULL;
   mmclient_msg_hdr_t          *msg_hdr = NULL;
   DBusMessage                 *message = NULL;
@@ -695,7 +715,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
   {
     MMCLIENT_LOG_ERR("%s(): invalid params!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
 
   if(MMCLIENT_SUCCESS != mmclient_lookup_data_handle(data_hndl, &i))
@@ -703,7 +723,7 @@ mmclient_status_t mmclient_data_get_call_end_reason
     /*Error. No matching DSI handles*/
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
   else
   {
@@ -735,9 +755,9 @@ mmclient_status_t mmclient_data_get_call_end_reason
 
     ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                       (void*)(mm_ds_client_info[i].data_hndl),
-                                      MMCLIENT_MAX_SRVC_HNDL_LEN,
-                                      (void*) &ce_reason,
-                                      (unsigned int) sizeof(mmclient_call_end_reason_t));
+                                      MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) &ce_reason,
+                                      (unsigned int) sizeof(mmclient_call_end_reason_t),
+                                      &rc);
   }
 
   if(ret == MMCLIENT_MSG_NO_ERR)
@@ -751,13 +771,13 @@ mmclient_status_t mmclient_data_get_call_end_reason
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -795,6 +815,7 @@ mmclient_status_t mmclient_data_get_call_info
   int                            valid_v4 = FALSE;
   int                            valid_v6 = FALSE;
   uint32_t                       ip_addr;
+  mmclient_status_t              rc = MMCLIENT_FAILURE;
   mmclient_call_info_formatter_t data_call_info;
   mmclient_dbus_state_t          *dbus_client_state = NULL;
   mmclient_msg_hdr_t             *msg_hdr = NULL;
@@ -808,7 +829,7 @@ mmclient_status_t mmclient_data_get_call_info
     /* Error. No matching DSI handles */
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
   else
   {
@@ -837,14 +858,14 @@ mmclient_status_t mmclient_data_get_call_info
 
     ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                       (void*)(mm_ds_client_info[i].data_hndl),
-                                      MMCLIENT_MAX_SRVC_HNDL_LEN,
-                                      (void*) &data_call_info,
-                                      (unsigned int) sizeof(mmclient_call_info_formatter_t));
+                                      MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) &data_call_info,
+                                      (unsigned int) sizeof(mmclient_call_info_formatter_t),
+                                      &rc);
   }
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
 
@@ -853,6 +874,7 @@ mmclient_status_t mmclient_data_get_call_info
   if (bytes >= (MMCLIENT_MAX_IFACE_NAME_LEN + 1))
   {
     MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* TODO: Add a unique error code */
     goto bail;
   }
 
@@ -993,7 +1015,7 @@ mmclient_status_t mmclient_data_get_call_info
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 
@@ -1027,6 +1049,7 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
 {
   int                          i = 0;
   int                          ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t            rc = MMCLIENT_FAILURE;
   mmclient_data_bearer_tech_t  bearer_tech = MMCLIENT__DATA_BEARER_TECH_UNKNOWN;
   mmclient_dbus_state_t        *dbus_client_state = NULL;
   mmclient_msg_hdr_t           *msg_hdr = NULL;
@@ -1040,7 +1063,7 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
     /* Error. No matching DSI handles */
     MMCLIENT_LOG_ERR("%s(): Matching handle not found!\n", __func__);
     MMCLIENT_DS_GLOBAL_UNLOCK();
-    return MMCLIENT_FAILURE;
+    return rc;
   }
   else
   {
@@ -1071,11 +1094,12 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
                                        (void*)(mm_ds_client_info[i].data_hndl),
                                        MMCLIENT_MAX_SRVC_HNDL_LEN,
                                        (void*) &bearer_tech,
-                                       (unsigned int) sizeof(mmclient_data_bearer_tech_t));
+                                       (unsigned int) sizeof(mmclient_data_bearer_tech_t),
+                                       &rc);
 
     if(ret != MMCLIENT_MSG_NO_ERR)
     {
-      MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+      MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
       goto bail;
     }
   }
@@ -1089,7 +1113,7 @@ mmclient_status_t mmclient_data_get_current_bearer_tech
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 
 }
 
@@ -1197,6 +1221,7 @@ mmclient_status_t mmclient_profile_query
 {
   int                   ret = MMCLIENT_MSG_NO_ERR;
   int                   bytes = 0;
+  mmclient_status_t     rc = MMCLIENT_FAILURE;
   mmclient_prof_param_t profile_param;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
@@ -1245,18 +1270,19 @@ mmclient_status_t mmclient_profile_query
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &profile_param,
                                     (unsigned int) sizeof(mmclient_prof_param_t),
                                     (void*) prof_num,
-                                    (unsigned int) sizeof(mmclient_profile_id_t));
+                                    (unsigned int) sizeof(mmclient_profile_id_t), &rc);
 
   MMCLIENT_LOG_LOW("%s(): Profile number returned for query [%u]!\n", __func__, *prof_num);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
   else if(*prof_num == MMCLIENT_INVALID_PROFILE)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid profile returned. Query failed!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* TODO: Add unique error code */
     goto bail;
   }
 
@@ -1267,7 +1293,7 @@ mmclient_status_t mmclient_profile_query
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -1302,6 +1328,7 @@ mmclient_status_t mmclient_profile_create
 {
   int                    ret = MMCLIENT_MSG_NO_ERR;
   int                    bytes = 0;
+  mmclient_status_t      rc = MMCLIENT_FAILURE;
   mmclient_prof_param_t  profile_param;
   mmclient_dbus_state_t  *dbus_client_state = NULL;
   mmclient_msg_hdr_t     *msg_hdr = NULL;
@@ -1353,18 +1380,20 @@ mmclient_status_t mmclient_profile_create
                                      (void*) &profile_param,
                                      (unsigned int) sizeof(mmclient_prof_param_t),
                                      (void*) prof_num,
-                                     (unsigned int) sizeof(mmclient_profile_id_t));
+                                     (unsigned int) sizeof(mmclient_profile_id_t),
+                                     &rc);
 
   MMCLIENT_LOG_LOW("%s(): Profile number returned for creation [%u]!\n", __func__, *prof_num);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
   else if(*prof_num == MMCLIENT_INVALID_PROFILE)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid profile returned. creation failed!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* Todo: Add unique error code */
     goto bail;
   }
 
@@ -1375,7 +1404,7 @@ mmclient_status_t mmclient_profile_create
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -1409,6 +1438,7 @@ mmclient_status_t mmclient_profile_delete
   int                            ret = MMCLIENT_MSG_NO_ERR;
   int                            bytes = 0;
   uint32_t                       reti = MM_FAILURE;
+  mmclient_status_t              rc = MMCLIENT_FAILURE;
   mmclient_profile_delete_info_t data_profile_param;
   mmclient_dbus_state_t          *dbus_client_state = NULL;
   mmclient_msg_hdr_t             *msg_hdr = NULL;
@@ -1456,16 +1486,17 @@ mmclient_status_t mmclient_profile_delete
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &data_profile_param,
                                     (unsigned int) sizeof(mmclient_profile_delete_info_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &rc);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Profile Deletion failed!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* Todo: Add unique error code */
     goto bail;
   }
 
@@ -1476,7 +1507,7 @@ mmclient_status_t mmclient_profile_delete
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================
@@ -1512,6 +1543,7 @@ mmclient_status_t mmclient_profile_modify
   int                   ret = MMCLIENT_MSG_NO_ERR;
   int                   bytes = 0;
   uint32_t              reti = MM_FAILURE;
+  mmclient_status_t     rc = MMCLIENT_FAILURE;
   mmclient_prof_param_t profile_param;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
@@ -1568,16 +1600,17 @@ mmclient_status_t mmclient_profile_modify
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &profile_param,
                                     (unsigned int) sizeof(mmclient_prof_param_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &rc);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Profile modification failed!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* Todo: Add unique error code */
     goto bail;
   }
 
@@ -1588,7 +1621,7 @@ mmclient_status_t mmclient_profile_modify
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 
 }
 
@@ -1623,6 +1656,7 @@ mmclient_status_t mmclient_profile_set_initial_attach
   int                   ret = MMCLIENT_MSG_NO_ERR;
   int                   bytes = 0;
   uint32_t              reti = MM_FAILURE;
+  mmclient_status_t     rc = MMCLIENT_FAILURE;
   mmclient_prof_param_t profile_param;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
@@ -1679,16 +1713,17 @@ mmclient_status_t mmclient_profile_set_initial_attach
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) &profile_param,
                                     (unsigned int) sizeof(mmclient_prof_param_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &rc);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, rc);
     goto bail;
   }
   else if(reti != MM_SUCCESS)
   {
     MMCLIENT_LOG_ERR("%s(): Setting Initial attach failed!\n", __func__);
+    rc = MMCLIENT_FAILURE; /* Todo: Add a unique error code */
     goto bail;
   }
 
@@ -1699,7 +1734,7 @@ mmclient_status_t mmclient_profile_set_initial_attach
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_DS_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return rc;
 }
 
 /*===========================================================================

@@ -112,7 +112,8 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 (
   mmclient_nad_hndl_t      nad_hndl,
   mmclient_sim_cb_func_t   cb,
-  void                     *user_data
+  void                     *user_data,
+  mmclient_status_t        *status
 )
 {
   int                   i = 0;
@@ -128,11 +129,14 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   MMCLIENT_LOG_LOW("%s(): Running mmclient_sim_get_srvc_hndl\n", __func__);
 
-  if(!nad_hndl)
+  if(!nad_hndl || !status)
   {
     MMCLIENT_LOG_ERR("%s(): Invalid params passed!\n", __func__);
     goto bail;
   }
+
+  /* Set default value of 'status' */
+  *status = MMCLIENT_FAILURE;
 
   for(i = 0 ; i < MMCLIENT_MAX_SIM_CLIENT ; i++)
   {
@@ -142,7 +146,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   if(i == MMCLIENT_MAX_SIM_CLIENT)
   {
-    /*Error. No more SIM handles*/
+    /* Error. No more SIM handles */
     MMCLIENT_LOG_ERR("%s(): No more handles available!\n", __func__);
     goto bail;
   }
@@ -185,7 +189,8 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) nad_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN,
-                                    (void*) &sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN);
+                                    (void*) &sim_hndl, MMCLIENT_MAX_SRVC_HNDL_LEN,
+                                    status);
 
   if(ret == MMCLIENT_MSG_NO_ERR)
   {
@@ -196,6 +201,7 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
     {
       MMCLIENT_LOG_ERR("%s(): truncation occurred!\n", __func__);
       mmclient_free_msg_hdr(msg_hdr);
+      *status = MMCLIENT_FAILURE;
       MMCLIENT_SIM_LIST_MUTEX_UNLOCK();
       goto bail;
     }
@@ -213,23 +219,21 @@ mmclient_sim_hndl_t mmclient_sim_get_srvc_hndl
         mmclient_dbus_register_signals((mmclient_signal_mask_t)
                                        SIGNAL_SIM_AVAILABILITY_IND_MASK))
     {
-      /* goto bail; Since this is deprecated, dont fail to return service handle if this happens to fail
-      client should be using the mmclient_sim_register_ind anyways */
+      /* goto bail; Since this is deprecated, dont fail to return service handle
+         if this happens to fail client should be using the mmclient_sim_register_ind anyways */
     }
 
     MMCLIENT_LOG_MED("%s(): Returning store handle %p for SIM handle %s index %d!\n",
-                     __func__,
-                     mm_sim_client_info[i].st_hndl,
-                     mm_sim_client_info[i].sim_hndl,
-                     i);
+                     __func__, mm_sim_client_info[i].st_hndl, mm_sim_client_info[i].sim_hndl, i);
 
     mmclient_free_msg_hdr(msg_hdr);
     MMCLIENT_SIM_GLOBAL_UNLOCK();
+    *status = MMCLIENT_SUCCESS;
     return (mm_sim_client_info[i].st_hndl);
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, *status);
   }
 
 bail:
@@ -413,6 +417,7 @@ mmclient_status_t mmclient_sim_enter_pin
   int                             bytes = 0;
   int                             ret = MMCLIENT_MSG_NO_ERR;
   int                             reti = MM_FAILURE;
+  mmclient_status_t               ret_code = MMCLIENT_FAILURE;
   mmclient_sim_enter_pin_params_t enter_pin_params;
   mmclient_dbus_state_t           *dbus_client_state = NULL;
   mmclient_msg_hdr_t              *msg_hdr = NULL;
@@ -493,13 +498,13 @@ mmclient_status_t mmclient_sim_enter_pin
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*) &enter_pin_params,
                                     (unsigned int) sizeof(mmclient_sim_enter_pin_params_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -511,7 +516,7 @@ mmclient_status_t mmclient_sim_enter_pin
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -546,6 +551,7 @@ mmclient_status_t mmclient_sim_change_pin
   int                              bytes = 0;
   int                              ret = MMCLIENT_MSG_NO_ERR;
   int                              reti = MM_SUCCESS;
+  mmclient_status_t                ret_code = MMCLIENT_FAILURE;
   mmclient_sim_change_pin_params_t change_pin_params;
   mmclient_dbus_state_t            *dbus_client_state = NULL;
   mmclient_msg_hdr_t               *msg_hdr = NULL;
@@ -626,13 +632,13 @@ mmclient_status_t mmclient_sim_change_pin
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &change_pin_params,
                                     (unsigned int) sizeof(mmclient_sim_change_pin_params_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -644,7 +650,7 @@ mmclient_status_t mmclient_sim_change_pin
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -679,6 +685,7 @@ mmclient_status_t mmclient_sim_reset_pin
   int                             bytes = 0;
   int                             ret = MMCLIENT_MSG_NO_ERR;
   int                             reti = MM_FAILURE;
+  mmclient_status_t               ret_code = MMCLIENT_FAILURE;
   mmclient_sim_reset_pin_params_t reset_pin_params;
   mmclient_dbus_state_t           *dbus_client_state = NULL;
   mmclient_msg_hdr_t              *msg_hdr = NULL;
@@ -759,13 +766,13 @@ mmclient_status_t mmclient_sim_reset_pin
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &reset_pin_params,
                                     (unsigned int) sizeof(mmclient_sim_reset_pin_params_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -777,7 +784,7 @@ mmclient_status_t mmclient_sim_reset_pin
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -812,6 +819,7 @@ mmclient_status_t mmclient_sim_set_pin_protection
   int                                  bytes = 0;
   int                                  ret = MMCLIENT_MSG_NO_ERR;
   int                                  reti = MM_FAILURE;
+  mmclient_status_t                    ret_code = MMCLIENT_FAILURE;
   mmclient_sim_pin_protection_params_t pin_protection_params;
   mmclient_dbus_state_t                *dbus_client_state = NULL;
   mmclient_msg_hdr_t                   *msg_hdr = NULL;
@@ -900,13 +908,13 @@ mmclient_status_t mmclient_sim_set_pin_protection
 
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &pin_protection_params,
                                     (unsigned int) sizeof(mmclient_sim_pin_protection_params_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -918,7 +926,7 @@ mmclient_status_t mmclient_sim_set_pin_protection
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -951,6 +959,7 @@ mmclient_status_t mmclient_sim_get_properties
 {
   int                   i = 0;
   int                   ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t     ret_code = MMCLIENT_FAILURE;
   mmclient_dbus_state_t *dbus_client_state = NULL;
   mmclient_msg_hdr_t    *msg_hdr = NULL;
   DBusMessage           *message = NULL;
@@ -1021,14 +1030,15 @@ mmclient_status_t mmclient_sim_get_properties
     ret = mmclient_dbus_send_msg_sync( conn, message, msg_hdr,
                                        (void*)(mm_sim_client_info[i].sim_hndl),
                                        MMCLIENT_MAX_SRVC_HNDL_LEN, (void*) sim_properties,
-                                       (unsigned int) sizeof(mmclient_sim_properties_t));
+                                       (unsigned int) sizeof(mmclient_sim_properties_t),
+                                       &ret_code);
 
     mmclient_free_msg_hdr(msg_hdr);
   }
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -1037,7 +1047,7 @@ mmclient_status_t mmclient_sim_get_properties
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -1077,6 +1087,7 @@ mmclient_status_t mmclient_sim_register_ind
   int                         bytes = 0;
   int                         ret = MMCLIENT_MSG_NO_ERR;
   int                         reti = MM_FAILURE;
+  mmclient_status_t           ret_code = MMCLIENT_FAILURE;
   mmclient_sim_register_ind_t register_ind_params;
   mmclient_dbus_state_t       *dbus_client_state = NULL;
   mmclient_msg_hdr_t          *msg_hdr = NULL;
@@ -1153,7 +1164,7 @@ mmclient_status_t mmclient_sim_register_ind
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr,
                                     (void*)&register_ind_params,
                                     (unsigned int) sizeof(mmclient_sim_register_ind_t),
-                                    (void*) &reti, (unsigned int) sizeof(int));
+                                    (void*) &reti, (unsigned int) sizeof(int), &ret_code);
 
   if(ret == MMCLIENT_MSG_NO_ERR)
   {
@@ -1172,6 +1183,7 @@ mmclient_status_t mmclient_sim_register_ind
           mmclient_dbus_register_signals((mmclient_signal_mask_t)
                                          SIGNAL_SIM_PROPERTIES_IND_MASK))
       {
+        ret_code = MMCLIENT_FAILURE;
         goto bail;
       }
 
@@ -1182,18 +1194,19 @@ mmclient_status_t mmclient_sim_register_ind
     }
     else
     {
-      MMCLIENT_LOG_ERR("%s(): failed to register for SIM related indications!\n", __func__);
+      MMCLIENT_LOG_ERR("%s(): failed to register for SIM related indications, err_code: %d!\n",
+                       __func__, ret_code);
     }
   }
   else
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
   }
 
 bail:
   mmclient_free_msg_hdr(msg_hdr);
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 
@@ -1234,6 +1247,7 @@ mmclient_status_t mmclient_sim_read_record
   int                               i = 0;
   int                               bytes = 0;
   int                               ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t                 ret_code = MMCLIENT_FAILURE;
   mmclient_sim_read_record_params_t read_record_params;
   mmclient_dbus_state_t             *dbus_client_state = NULL;
   mmclient_msg_hdr_t                *msg_hdr = NULL;
@@ -1316,13 +1330,14 @@ mmclient_status_t mmclient_sim_read_record
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &read_record_params,
                                     (unsigned int) sizeof(mmclient_sim_read_record_params_t),
                                     (void*) sim_record_content,
-                                    (unsigned int) sizeof(mmclient_sim_record_content_t));
+                                    (unsigned int) sizeof(mmclient_sim_record_content_t),
+                                    &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -1331,7 +1346,7 @@ mmclient_status_t mmclient_sim_read_record
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 
@@ -1373,6 +1388,7 @@ mmclient_status_t mmclient_sim_read_transparent
   int                                    i = 0;
   int                                    bytes = 0;
   int                                    ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t                      ret_code = MMCLIENT_FAILURE;
   mmclient_sim_read_transparent_params_t read_transparent_params;
   mmclient_dbus_state_t                  *dbus_client_state = NULL;
   mmclient_msg_hdr_t                     *msg_hdr = NULL;
@@ -1455,13 +1471,14 @@ mmclient_status_t mmclient_sim_read_transparent
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &read_transparent_params,
                                     (unsigned int) sizeof(mmclient_sim_read_transparent_params_t),
                                     (void*) sim_transparent_content,
-                                    (unsigned int) sizeof(mmclient_sim_transparent_content_t));
+                                    (unsigned int) sizeof(mmclient_sim_transparent_content_t),
+                                    &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed! [%d]\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed! [%d], err_code: %d\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -1470,7 +1487,7 @@ mmclient_status_t mmclient_sim_read_transparent
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
@@ -1506,6 +1523,7 @@ mmclient_status_t mmclient_sim_get_file_attributes
   int                                       i = 0;
   int                                       bytes = 0;
   int                                       ret = MMCLIENT_MSG_NO_ERR;
+  mmclient_status_t                         ret_code = MMCLIENT_FAILURE;
   mmclient_sim_get_file_attributes_params_t get_file_attrib_params;
   mmclient_dbus_state_t                     *dbus_client_state = NULL;
   mmclient_msg_hdr_t                        *msg_hdr = NULL;
@@ -1586,13 +1604,14 @@ mmclient_status_t mmclient_sim_get_file_attributes
   ret = mmclient_dbus_send_msg_sync(conn, message, msg_hdr, (void*) &get_file_attrib_params,
                                     (unsigned int)sizeof(mmclient_sim_get_file_attributes_params_t),
                                     (void*) sim_file_attributes,
-                                    (unsigned int) sizeof(mmclient_sim_file_attributes_t));
+                                    (unsigned int) sizeof(mmclient_sim_file_attributes_t),
+                                    &ret_code);
 
   mmclient_free_msg_hdr(msg_hdr);
 
   if(ret != MMCLIENT_MSG_NO_ERR)
   {
-    MMCLIENT_LOG_ERR("%s(): request failed [%d]!\n", __func__, ret);
+    MMCLIENT_LOG_ERR("%s(): request failed [%d], err_code: %d!\n", __func__, ret, ret_code);
     goto bail;
   }
 
@@ -1601,7 +1620,7 @@ mmclient_status_t mmclient_sim_get_file_attributes
 
 bail:
   MMCLIENT_SIM_GLOBAL_UNLOCK();
-  return MMCLIENT_FAILURE;
+  return ret_code;
 }
 
 /*===========================================================================
